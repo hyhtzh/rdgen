@@ -1406,7 +1406,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   /// 单台设备发消息（右键菜单入口，定制B版 2026-11-17）
   Future<void> _sendMsgTo(String id) async {
     // 2026-11-22：与批量发消息、远控聊天统一 chat 附加包授权。
-    if (!await _chatFeatureGate('发送消息')) return;
+    if (!await _chatFeatureGate('消息与聊天')) return;
     final ctrl = TextEditingController();
     final text = await showDialog<String>(
       context: context,
@@ -1471,7 +1471,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
 
   Future<void> _batchSendMessage() async {
     // 【HyDesk】2026-11-22：批量发消息与单发消息、远控聊天统一用 chat 授权。
-    if (!await _chatFeatureGate('发送消息')) return;
+    if (!await _chatFeatureGate('消息与聊天')) return;
     final ids = _batchSel
         .map((s) => s.replaceAll(' ', ''))
         .where((s) => s.isNotEmpty)
