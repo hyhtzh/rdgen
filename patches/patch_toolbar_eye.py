@@ -216,32 +216,15 @@ class _PrivacyShieldButton extends StatelessWidget {
   }
 }
 
-/// 【HyDesk】隐私屏增值引导：与屏幕墙同一套附加包体系，只引导不放价格。
-/// 2026-11-14 定制版：管理端隐藏所有开通/购买按钮，只提示联系管理员。
+/// 【HyDesk】隐私屏增值引导（2026-11-30 统一三按钮弹窗）。
 void _hyPrivacyUpgradeDialog(BuildContext context) {
   showDialog(
     context: context,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      title: const Text('该功能需要升级授权',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-      content: const Text(
-          '隐私屏属于付费功能，当前授权不包含。\n\n如需使用，可点「去购买」或联系管理员开通。',
-          style: TextStyle(fontSize: 13, height: 1.6)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('知道了', style: TextStyle(color: Colors.grey)),
-        ),
-        // 2026-11-21：恢复购买入口（用户要求）
-        TextButton(
-          onPressed: () {
-            Navigator.of(ctx).pop();
-            gotoShop(context);
-          },
-          child: const Text('去购买'),
-        ),
-      ],
+    builder: (ctx) => hyAddonUpgradeView(
+      context: ctx,
+      what: '隐私屏',
+      productId: 'paPrivacy',
+      onClose: () => Navigator.of(ctx).pop(),
     ),
   );
 }
@@ -273,32 +256,15 @@ class _HyChatGate extends StatelessWidget {
   }
 }
 
-/// 【HyDesk】文字聊天增值引导：与隐私屏同一套附加包体系，只引导不放价格。
-/// 2026-11-14 定制版：管理端隐藏所有开通/购买按钮，只提示联系管理员。
+/// 【HyDesk】文字聊天增值引导（2026-11-30 统一三按钮弹窗）。
 void _hyChatUpgradeDialog(BuildContext context) {
   showDialog(
     context: context,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      title: const Text('该功能需要升级授权',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-      content: const Text(
-          '文字聊天属于付费功能，当前授权不包含。\n\n如需使用，可点「去购买」或联系管理员开通。',
-          style: TextStyle(fontSize: 13, height: 1.6)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('知道了', style: TextStyle(color: Colors.grey)),
-        ),
-        // 2026-11-21：恢复购买入口（用户要求）
-        TextButton(
-          onPressed: () {
-            Navigator.of(ctx).pop();
-            gotoShop(context);
-          },
-          child: const Text('去购买'),
-        ),
-      ],
+    builder: (ctx) => hyAddonUpgradeView(
+      context: ctx,
+      what: '文字聊天',
+      productId: 'paChat',
+      onClose: () => Navigator.of(ctx).pop(),
     ),
   );
 }
