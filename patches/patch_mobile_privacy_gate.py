@@ -79,49 +79,27 @@ CHAT_OPT_NEW = (CHAT_OPT_ANCHOR +
                 "    }\n")
 
 HELPER = r'''
-// 【HyDesk】收费附加包引导（安卓）：与 Windows 端同一套 licenseFeature。
-// 界面只提示「去商城购买」+「到设置里兑换」，客户端不显示金额。
+// 【HyDesk】增值包升级弹窗（安卓，2026-11-30）：与 Windows 管理端共用
+// license_client.dart 的 hyAddonUpgradeView，标题/说明/三按钮完全一致。
 void hyShowPrivacyUpgrade() {
   gFFI.dialogManager.show((setState, close, context) {
-    return CustomAlertDialog(
-      title: Row(children: [
-        const Icon(Icons.lock_outline, size: 18),
-        const SizedBox(width: 6),
-        const Text('隐私屏 · 增值功能'),
-      ]),
-      content: const Text(
-          '隐私屏是付费附加包：开启后受控端本机屏幕将被遮挡，仅远程画面可见。\n'
-          '购买后凭授权码到「设置 → 激活 → 兑换附加包」开通，立即生效。'),
-      actions: [
-        dialogButton('知道了', onPressed: close),
-        dialogButton('去商城购买', onPressed: () {
-          close();
-          gotoShop(context, productId: 'paPrivacy');
-        }),
-      ],
+    return hyAddonUpgradeView(
+      context: context,
+      what: '隐私屏',
+      productId: 'paPrivacy',
+      onClose: close,
     );
   }, clickMaskDismiss: true, backDismiss: true);
 }
 
-// 【HyDesk】文字聊天收费引导（chat 附加包，含语音通话入口）
+// 【HyDesk】文字聊天（含语音通话入口）增值包弹窗。
 void hyShowChatUpgrade() {
   gFFI.dialogManager.show((setState, close, context) {
-    return CustomAlertDialog(
-      title: Row(children: [
-        const Icon(Icons.chat_bubble_outline, size: 18),
-        const SizedBox(width: 6),
-        const Text('文字聊天 · 增值功能'),
-      ]),
-      content: const Text(
-          '文字聊天是付费附加包（含远控会话里的文字消息与语音通话入口）。\n'
-          '购买后凭授权码到「设置 → 激活 → 兑换附加包」开通，立即生效。'),
-      actions: [
-        dialogButton('知道了', onPressed: close),
-        dialogButton('去商城购买', onPressed: () {
-          close();
-          gotoShop(context, productId: 'paChat');
-        }),
-      ],
+    return hyAddonUpgradeView(
+      context: context,
+      what: '文字聊天',
+      productId: 'paChat',
+      onClose: close,
     );
   }, clickMaskDismiss: true, backDismiss: true);
 }
