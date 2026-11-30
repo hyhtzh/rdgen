@@ -83,11 +83,12 @@ HELPER = r'''
 // license_client.dart 的 hyAddonUpgradeView，标题/说明/三按钮完全一致。
 void hyShowPrivacyUpgrade() {
   gFFI.dialogManager.show((setState, close, context) {
-    return hyAddonUpgradeView(
-      context: context,
-      what: '隐私屏',
-      productId: 'paPrivacy',
-      onClose: close,
+    return CustomAlertDialog(
+      title: const Text('该功能需要升级授权',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      content: hyAddonUpgradeContent('隐私屏'),
+      actions: hyAddonUpgradeActions(
+          context: context, productId: 'paPrivacy', onClose: close),
     );
   }, clickMaskDismiss: true, backDismiss: true);
 }
@@ -95,11 +96,12 @@ void hyShowPrivacyUpgrade() {
 // 【HyDesk】文字聊天（含语音通话入口）增值包弹窗。
 void hyShowChatUpgrade() {
   gFFI.dialogManager.show((setState, close, context) {
-    return hyAddonUpgradeView(
-      context: context,
-      what: '消息与聊天',
-      productId: 'paChat',
-      onClose: close,
+    return CustomAlertDialog(
+      title: const Text('该功能需要升级授权',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      content: hyAddonUpgradeContent('消息与聊天'),
+      actions: hyAddonUpgradeActions(
+          context: context, productId: 'paChat', onClose: close),
     );
   }, clickMaskDismiss: true, backDismiss: true);
 }
