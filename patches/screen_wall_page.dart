@@ -1741,29 +1741,14 @@ class _ScreenWallPageState extends State<ScreenWallPage> {
   /// 收费档位 / 功能 未授权时弹的引导框
   /// 2026-11-14 定制版：管理端隐藏所有开通/购买按钮，只提示联系管理员。
   void _showUpgradeDialog(String what, String productId) {
+    // 【HyDesk】2026-11-30：统一增值包弹窗（三按钮 + 就地兑换）。
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Text('该功能需要升级授权',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        content: Text(
-            '$what属于付费功能，当前授权不包含。\n\n如需使用，可点「去购买」或联系管理员开通。',
-            style: TextStyle(fontSize: 13, height: 1.6)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('知道了', style: TextStyle(color: _C.sub)),
-          ),
-          // 2026-11-21：恢复购买入口（用户要求）
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              gotoShop(context, productId: productId);
-            },
-            child: Text('去购买', style: TextStyle(color: _C.accent)),
-          ),
-        ],
+      builder: (ctx) => hyAddonUpgradeView(
+        context: ctx,
+        what: what,
+        productId: productId,
+        onClose: () => Navigator.of(ctx).pop(),
       ),
     );
   }
