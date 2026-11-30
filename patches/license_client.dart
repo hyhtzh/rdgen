@@ -219,6 +219,153 @@ class LicenseResult {
   bool get ok => status == LicenseStatus.licensed;
 }
 
+// ---------------------------------------------------------------------------
+// 【HyDesk】统一增值包升级弹窗（2026-11-30，Windows 管理端 + 安卓端共用）
+//
+// 样式对齐用户提供的手机端样板：
+//   标题「该功能需要升级授权」+ 两段说明 + 三按钮（取消 / 已购买，兑换 / 购买）
+// 三个按钮竖排右对齐，购买为蓝色实心按钮，兑换为绿色文字按钮。
+// 所有增值包（消息/群控/屏幕墙档位/录屏截图/隐私屏/文字聊天）统一走这里。
+//
+// onClose 由调用方传入：showDialog 用 Navigator.of(ctx).pop()，
+// 安卓 gFFI.dialogManager 用它的 close()，避免平台差异导致关不掉。
+Widget hyAddonUpgradeView({
+  required BuildContext context,
+  required String what,
+  String? productId,
+  required VoidCallback onClose,
+}) {
+  return AlertDialog(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    title: const Text('该功能需要升级授权',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+    content: Text(
+      '$what属于付费功能，当前授权不包含。\n\n'
+      '购买拿到授权码后，在「授权详情 → 兑换附加包」里输入即可开通，立即生效，'
+      '不需要重新激活主授权。附加包绑定当前授权码，换设备后重新激活同一授权码依然可用。',
+      style: const TextStyle(fontSize: 13, height: 1.6),
+    ),
+    actions: [
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          TextButton(
+            onPressed: onClose,
+            child: const Text('取消',
+                style: TextStyle(fontSize: 13.5, color: Colors.grey)),
+          ),
+          TextButton(
+            onPressed: () {
+              hyRedeemAddonDialog(context, productId: productId);
+              onClose();
+            },
+            child: const Text('已购买，兑换',
+                style: TextStyle(fontSize: 13.5, color: Color(0xFF21A366))),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              gotoShop(context, productId: productId);
+              onClose();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B72D6),
+              elevation: 0,
+            ),
+            child: const Text('购买',
+                style: TextStyle(fontSize: 13.5, color: Colors.white)),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// 「已购买，兑换」共用的兑换弹窗：输入卡密 → activate → 刷新本地授权快照。
+/// 返回 true = 兑换成功（licenseFeature 立即生效，调用方可据此刷新界面）。
+Future<bool> hyRedeemAddonDialog(BuildContext context,
+    {String? productId}) async {
+  final ctrl = TextEditingController();
+  final act = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      title: const Text('兑换附加包',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('输入购买后拿到的附加包授权码，开通后立即生效。\n'
+              '权限绑定当前授权码，换设备后重新激活同一授权码仍然有效。',
+              style: TextStyle(fontSize: 13, height: 1.6)),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: () => Navigator.of(ctx).pop('buy'),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Text('还没有授权码？去商城购买 →',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF1B72D6),
+                      fontWeight: FontWeight.w500)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            style: const TextStyle(fontSize: 13.5, letterSpacing: 0.6),
+            decoration: const InputDecoration(
+              hintText: 'XXXX-XXXX-XXXX-XXXX',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop('cancel'),
+          child: const Text('取消'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(ctx).pop('ok'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF1B72D6),
+            elevation: 0,
+          ),
+          child: const Text('立即开通',
+              style: TextStyle(color: Colors.white)),
+        ),
+      ],
+    ),
+  );
+  if (act == 'buy') {
+    await gotoShop(context, productId: productId);
+    return false;
+  }
+  if (act != 'ok') return false;
+  final code = ctrl.text.trim();
+  if (code.isEmpty) {
+    showToast('请先填写附加包授权码；还没有码可点弹窗里的「去商城购买」');
+    return false;
+  }
+  try {
+    final r = await LicenseClient.instance.activate(code);
+    await LicenseClient.instance.check();
+    showToast(r.isAddon
+        ? '已开通：${r.addonName}（已绑定当前授权码）'
+        : '授权已更新');
+    return true;
+  } on LicenseException catch (e) {
+    showToast(e.msg);
+  } catch (e) {
+    showToast('开通失败：$e');
+  }
+  return false;
+}
+
 class LicenseClient {
   LicenseClient._();
 
