@@ -262,7 +262,7 @@ void _hyChatUpgradeDialog(BuildContext context) {
     context: context,
     builder: (ctx) => hyAddonUpgradeView(
       context: ctx,
-      what: '文字聊天',
+      what: '消息与聊天',
       productId: 'paChat',
       onClose: () => Navigator.of(ctx).pop(),
     ),
