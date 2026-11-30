@@ -229,6 +229,58 @@ class LicenseResult {
 //
 // onClose 由调用方传入：showDialog 用 Navigator.of(ctx).pop()，
 // 安卓 gFFI.dialogManager 用它的 close()，避免平台差异导致关不掉。
+/// 统一弹窗正文：Android 的 CustomAlertDialog 与桌面 AlertDialog 共用，
+/// 保证两端文案逐字一致（2026-11-30 修复 Android 构建类型不匹配）。
+Widget hyAddonUpgradeContent(String what) {
+  return Text(
+    '$what属于付费功能，当前授权不包含。\n\n'
+    '购买拿到授权码后，在「授权详情 → 兑换附加包」里输入即可开通，立即生效，'
+    '不需要重新激活主授权。附加包绑定当前授权码，换设备后重新激活同一授权码依然可用。',
+    style: const TextStyle(fontSize: 13, height: 1.6),
+  );
+}
+
+/// 统一弹窗三按钮（竖排右对齐）：桌面 AlertDialog / 安卓 CustomAlertDialog 共用。
+List<Widget> hyAddonUpgradeActions({
+  required BuildContext context,
+  String? productId,
+  required VoidCallback onClose,
+}) {
+  return [
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        TextButton(
+          onPressed: onClose,
+          child: const Text('取消',
+              style: TextStyle(fontSize: 13.5, color: Colors.grey)),
+        ),
+        TextButton(
+          onPressed: () {
+            hyRedeemAddonDialog(context, productId: productId);
+            onClose();
+          },
+          child: const Text('已购买，兑换',
+              style: TextStyle(fontSize: 13.5, color: Color(0xFF21A366))),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            gotoShop(context, productId: productId);
+            onClose();
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF1B72D6),
+            elevation: 0,
+          ),
+          child: const Text('购买',
+              style: TextStyle(fontSize: 13.5, color: Colors.white)),
+        ),
+      ],
+    ),
+  ];
+}
+
 Widget hyAddonUpgradeView({
   required BuildContext context,
   required String what,
@@ -239,45 +291,9 @@ Widget hyAddonUpgradeView({
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     title: const Text('该功能需要升级授权',
         style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-    content: Text(
-      '$what属于付费功能，当前授权不包含。\n\n'
-      '购买拿到授权码后，在「授权详情 → 兑换附加包」里输入即可开通，立即生效，'
-      '不需要重新激活主授权。附加包绑定当前授权码，换设备后重新激活同一授权码依然可用。',
-      style: const TextStyle(fontSize: 13, height: 1.6),
-    ),
-    actions: [
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          TextButton(
-            onPressed: onClose,
-            child: const Text('取消',
-                style: TextStyle(fontSize: 13.5, color: Colors.grey)),
-          ),
-          TextButton(
-            onPressed: () {
-              hyRedeemAddonDialog(context, productId: productId);
-              onClose();
-            },
-            child: const Text('已购买，兑换',
-                style: TextStyle(fontSize: 13.5, color: Color(0xFF21A366))),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              gotoShop(context, productId: productId);
-              onClose();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1B72D6),
-              elevation: 0,
-            ),
-            child: const Text('购买',
-                style: TextStyle(fontSize: 13.5, color: Colors.white)),
-          ),
-        ],
-      ),
-    ],
+    content: hyAddonUpgradeContent(what),
+    actions: hyAddonUpgradeActions(
+        context: context, productId: productId, onClose: onClose),
   );
 }
 
