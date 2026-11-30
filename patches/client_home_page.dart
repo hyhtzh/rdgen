@@ -1455,29 +1455,18 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   /// 返回 true=已开通可继续；false=未开通（已弹窗），调用方应直接 return。
   Future<bool> _chatFeatureGate(String what) async {
     if (licenseFeature('chat')) return true;
-    final go = await showDialog<bool>(
+    // 【HyDesk】2026-11-30：统一增值包弹窗（三按钮 + 就地兑换）。
+    await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('该功能需要升级授权',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        content: Text(
-            '$what属于付费功能，当前授权不包含。\n\n如需使用，可点「去购买」或联系管理员开通。',
-            style: const TextStyle(fontSize: 13, height: 1.6)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('知道了', style: TextStyle(color: Colors.grey)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('去购买', style: TextStyle(color: _C.blue)),
-          ),
-        ],
+      builder: (ctx) => hyAddonUpgradeView(
+        context: ctx,
+        what: what,
+        productId: 'paChat',
+        onClose: () => Navigator.of(ctx).pop(),
       ),
     );
-    if (go == true) await gotoShop(context);
-    return false;
+    // 兑换成功后 hyRedeemAddonDialog 已刷新本地授权快照，这里重读一次即可继续。
+    return licenseFeature('chat');
   }
 
   Future<void> _batchSendMessage() async {
