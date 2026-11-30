@@ -97,7 +97,7 @@ void hyShowChatUpgrade() {
   gFFI.dialogManager.show((setState, close, context) {
     return hyAddonUpgradeView(
       context: context,
-      what: '文字聊天',
+      what: '消息与聊天',
       productId: 'paChat',
       onClose: close,
     );
