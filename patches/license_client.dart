@@ -257,16 +257,21 @@ List<Widget> hyAddonUpgradeActions({
               style: TextStyle(fontSize: 13.5, color: Colors.grey)),
         ),
         TextButton(
-          onPressed: () {
-            hyRedeemAddonDialog(context, productId: productId);
-            onClose();
+          // 2026-12-04 修复：兑换框是 async push 的，旧代码紧接着同步 onClose()
+          // 会把刚 push 的兑换框 pop 掉（表现为「点了没反应」）。且这里的 context
+          // 是弹窗自身的，pop 后失效，不能先关再弹。改为 await 兑换框完成后再关。
+          onPressed: () async {
+            final ok = await hyRedeemAddonDialog(context,
+                productId: productId);
+            if (ok) onClose();
           },
           child: const Text('已购买，兑换',
               style: TextStyle(fontSize: 13.5, color: Color(0xFF21A366))),
         ),
         ElevatedButton(
-          onPressed: () {
-            gotoShop(context, productId: productId);
+          // 同上：gotoShop 唤起浏览器失败时会弹链接框，必须 await 完成后再关父弹窗。
+          onPressed: () async {
+            await gotoShop(context, productId: productId);
             onClose();
           },
           style: ElevatedButton.styleFrom(
