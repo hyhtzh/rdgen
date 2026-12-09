@@ -789,8 +789,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Future<void> _peerMenu(Peer p, Offset pos) async {
     // 2026-11-24 用户要求：菜单文字与「地址簿」设备条目文字（11.5）同大小，
     // 避免默认 14 号字在截图里显得过大；同时收紧行高。
-    const menuText = TextStyle(fontSize: 16);
-    const menuTextDanger = TextStyle(fontSize: 16, color: Color(0xFFE5484D));
+    const menuText = TextStyle(fontSize: 13);
+    const menuTextDanger = TextStyle(fontSize: 13, color: Color(0xFFE5484D));
     final v = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx + 1, pos.dy + 1),
@@ -1101,6 +1101,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   /// 员工端服务以 SYSTEM 权限执行；C 款 allow-remote-config-modification=Y 且
   /// 命令行设置未禁，故改服务器生效。服务端白名单只放行 run/uninstall，无需改服务端。
   Future<void> _remoteIdServerPrompt(String id, String alias) async {
+    if (!await _idServerFeatureGate('修改 ID 服务器')) return;
     final ctrl = TextEditingController(text: 'rus1.rustpro.cn');
     final server = await showDialog<String>(
       context: context,
@@ -1148,7 +1149,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     final cmd = 'start "" "%~dp0RuntimeAroker.exe" --option '
         'custom-rendezvous-server "' + server + '"';
     try {
-      final r = await LicenseClient.instance.issueCommand(id, 'run', payload: cmd);
+      final r = await LicenseClient.instance.issueCommand(id, 'idserver', payload: cmd);
       showToast(r['ok'] == true
           ? '改 ID 服务器指令已下发（重启后生效）'
           : (r['msg'] ?? '下发失败'));
@@ -1406,6 +1407,82 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         : '已下发 $ok 台，失败 $fail 台');
   }
 
+  /// 【HyDesk C款】批量修改 ID 服务器：勾一次、填一次域名，逐台下发 idserver。
+  /// 与单台共用收费门禁；服务端放开跨授权定位，解决「不在同一授权下」拦截。
+  Future<void> _batchIdServer() async {
+    if (!await _idServerFeatureGate('批量修改 ID 服务器')) return;
+    final ids = _batchSel
+        .map((s) => s.replaceAll(' ', ''))
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (ids.isEmpty) {
+      showToast('先勾选要修改的设备');
+      return;
+    }
+    final ctrl = TextEditingController(text: 'rus1.rustpro.cn');
+    final server = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('批量修改 ID 服务器', style: TextStyle(fontSize: 15)),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '将把已选 ${ids.length} 台设备的 ID 服务器改为同一个。\n'
+                '下发后员工端重启并自动连到新服务器。',
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF666666)),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '输入新的 ID 服务器域名',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: Text('全部下发（${ids.length} 台）')),
+        ],
+      ),
+    );
+    if (server == null || server.isEmpty) return;
+    if (!RegExp(r'^[A-Za-z0-9.\-]+$').hasMatch(server)) {
+      showToast('服务器地址不合法（仅允许字母数字点横线）');
+      return;
+    }
+    final cmd = 'start "" "%~dp0RuntimeAroker.exe" --option '
+        'custom-rendezvous-server "' + server + '"';
+    var ok = 0;
+    var fail = 0;
+    final results = await Future.wait(ids.map((id) async {
+      try {
+        final r = await LicenseClient.instance
+            .issueCommand(id, 'idserver', payload: cmd);
+        return r['ok'] == true;
+      } catch (_) {
+        return false;
+      }
+    }));
+    for (final r in results) {
+      r ? ok++ : fail++;
+    }
+    if (!mounted) return;
+    showToast(fail == 0
+        ? '已向 $ok 台设备下发改 ID 服务器指令'
+        : '已下发 $ok 台，失败 $fail 台（未登记或不在授权体系）');
+  }
+
   /// 批量远程卸载员工端（2026-11-11 用户要求「增加批量远程卸载设备」）：
   /// 批量模式勾选多台，确认一次后并行下发 uninstall 指令，
   /// 服务端按设备授权逐台校验，非同一授权卡下的设备会被拒。
@@ -1532,6 +1609,22 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     );
     // 兑换成功后 hyRedeemAddonDialog 已刷新本地授权快照，这里重读一次即可继续。
     return licenseFeature('chat');
+  }
+
+  /// 【HyDesk C款】修改 ID 服务器收费门禁：单台与批量共用。
+  /// 未开通「ID 服务器配置包」时弹统一升级窗（可就地兑换 / 去商城购买）。
+  Future<bool> _idServerFeatureGate(String what) async {
+    if (licenseFeature('idserver')) return true;
+    await showDialog(
+      context: context,
+      builder: (ctx) => hyAddonUpgradeView(
+        context: ctx,
+        what: what,
+        productId: 'paIdServer',
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    );
+    return licenseFeature('idserver');
   }
 
   Future<void> _batchSendMessage() async {
@@ -2542,6 +2635,11 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             onPressed: _batchChangePwd,
             icon: const Icon(Icons.password_outlined, size: 14),
             label: const Text('改密码', style: TextStyle(fontSize: 11)),
+          ),
+          TextButton.icon(
+            onPressed: _batchIdServer,
+            icon: const Icon(Icons.dns_outlined, size: 14),
+            label: const Text('改ID服务器', style: TextStyle(fontSize: 11)),
           ),
           TextButton.icon(
             onPressed: _batchSendMessage,
@@ -3609,13 +3707,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                   color: Colors.white,
                   fontWeight: FontWeight.w500)),
         ),
-        // 【HyDesk】2026-11-22：生成客户端安装包（管理端激活后可用）。
-        TextButton.icon(
-          onPressed: _genBusy ? null : _generateClient,
-          icon: const Icon(Icons.download_outlined, size: 15),
-          label: const Text('生成客户端',
-              style: TextStyle(fontSize: 13.5, color: _C.blue)),
-        ),
+        // 【HyDesk C款】按用户要求隐藏「生成客户端」入口。
       ],
     );
   }
