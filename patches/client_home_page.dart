@@ -4,9 +4,7 @@
 // 由 patch_client_ui.py 注入到 flutter/lib/desktop/pages/ 下。
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' as io;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -37,28 +35,6 @@ const _cnFonts = <String>[
   'PingFang SC',
   'Noto Sans CJK SC',
 ];
-
-/// 【HyDesk】员工端安装包直链（2026-11-24 迁移到 47.93.90.203 = hd.fcpx0.cn）。
-/// 原 rus.rustpro.cn(152.32.216.251) 下载速度慢，迁回授权服务器同机 /var/www/netauth/dl/，
-/// 使用已签发的 HTTPS 证书，支持 Range 断点续传。
-/// 按管理端激活码版本选择对应客户端：专业版(pro)->专业版客户端，标准版(std)->标准版客户端。
-/// 两版客户端的中继/功能与授权版本一致，避免版本错配导致连接无 ID。
-/// 安装包仍靠静默参数 /S /CODE=<激活码> 把当前管理端授权码写进注册表分组码，
-/// 员工端启动后读取该码上报，自动归属本管理端并上线。
-const kAgentPkgUrlStd = 'https://hd.fcpx0.cn/dl/DevicesFlowUserSvc_Std_Setup.exe';
-const kAgentPkgUrlPro = 'https://hd.fcpx0.cn/dl/DevicesFlowUserSvc_Pro_Setup.exe';
-const kAgentPkgNameStd = 'DevicesFlowUserSvc_Std_Setup.exe';
-const kAgentPkgNamePro = 'DevicesFlowUserSvc_Pro_Setup.exe';
-
-/// 按激活码套餐返回安装包下载信息：(url, 文件名, 中文版本名)。
-/// savedPlan 为 'pro'/'std'，空值兜底 pro（老客户端缓存无套餐字段时按专业版）。
-({String url, String name, String label}) _agentPkgFor(String plan) {
-  final p = plan.trim().toLowerCase();
-  if (p == 'std') {
-    return (url: kAgentPkgUrlStd, name: kAgentPkgNameStd, label: '标准版');
-  }
-  return (url: kAgentPkgUrlPro, name: kAgentPkgNamePro, label: '专业版');
-}
 
 /// 设计稿取色
 class _C {
@@ -196,7 +172,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   int _apiOk = 1;
   Timer? _netProbe;
   int _tab = 1; // 0 最近, 1 收藏, 2 地址簿
-  bool _grid = true; // 2026-11-21：默认网格视图（用户要求）
+  bool _grid = false;
 
   /// 文件传输宿主是否展开（宿主常驻 Stack，收起时传输继续跑）
   bool _ftOpen = false;
@@ -428,28 +404,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               loginMethod: (a['loginMethod'] ?? '') as String,
             );
             break;
-          // 【HyDesk】2026-11-21：远程画面右键「将标签页移至新窗口」发出的
-          // 消息由主窗口处理。上游 DesktopHomePage 里有这个分支，但首页被
-          // 替换成 ClientHomePage 后 handler 跟着丢了，导致点击无效。
-          case kWindowEventMoveTabToNewWindow:
-            final args = (call.arguments as String).split(',');
-            int? winId;
-            try {
-              winId = int.parse(args[0]);
-            } catch (e) {
-              debugPrint('moveTabToNewWindow: bad window id ${call.arguments}: $e');
-            }
-            WindowType? winType;
-            try {
-              winType = WindowType.values.byName(args[3]);
-            } catch (e) {
-              debugPrint('moveTabToNewWindow: bad window type ${call.arguments}: $e');
-            }
-            if (winId != null && winType != null) {
-              await rustDeskWinManager.moveTabToNewWindow(
-                  winId, args[1], args[2], winType);
-            }
-            break;
           default:
             break;
         }
@@ -584,9 +538,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           p.alias.toLowerCase().contains(q) ||
           p.hostname.toLowerCase().contains(q);
     }).toList();
-    // 2026-11-21：「最近」列表保留 RustDesk 原生顺序（按最近连接时间倒序），
-    // 不再按识别码字母重排——否则最新连过的设备排到最后，找不到。
-    if (_tab == 0) return list;
     list.sort((a, b) {
       if (a.online != b.online) return a.online ? -1 : 1;
       final r = a.getId().toLowerCase().compareTo(b.getId().toLowerCase());
@@ -785,28 +736,28 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     if (mounted) setState(() => _ftOpen = true);
   }
 
-  /// 设备右键菜单：传输文件 / 远程运行 / 远程卸载 / 添加到地址簿 / 重命名
+  /// 设备右键菜单：传输文件 / 远程运行 / 远程重启软件 / 远程关机 / 修改访问密码
+  /// / 发送消息 / 添加到地址簿 / 重命名 / 卸载员工端
+  /// 【2026-12-09 C款】按用户截图新增三项远程指令，菜单字号统一 16。
   Future<void> _peerMenu(Peer p, Offset pos) async {
-    // 2026-11-24 用户要求：菜单文字与「地址簿」设备条目文字（11.5）同大小，
-    // 避免默认 14 号字在截图里显得过大；同时收紧行高。
-    const menuText = TextStyle(fontSize: 11.5);
-    const menuTextDanger = TextStyle(fontSize: 11.5, color: Color(0xFFE5484D));
+    const mText = TextStyle(fontSize: 16);
     final v = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx + 1, pos.dy + 1),
       items: const [
-        PopupMenuItem(value: 'ft', height: 34, child: Text('传输文件', style: menuText)),
-        PopupMenuItem(value: 'run', height: 34, child: Text('远程运行程序', style: menuText)),
-        PopupMenuItem(value: 'restart', height: 34, child: Text('远程重启软件', style: menuText)),
-        PopupMenuItem(value: 'shutdown', height: 34, child: Text('远程关机', style: menuTextDanger)),
-        PopupMenuItem(value: 'changepwd', height: 34, child: Text('修改访问密码', style: menuText)),
-        PopupMenuItem(value: 'msg', height: 34, child: Text('发送消息', style: menuText)),
-        PopupMenuItem(value: 'ab', height: 34, child: Text('添加到地址簿', style: menuText)),
-        PopupMenuItem(value: 'rename', height: 34, child: Text('重命名', style: menuText)),
+        PopupMenuItem(value: 'ft', child: Text('传输文件', style: mText)),
+        PopupMenuItem(value: 'run', child: Text('远程运行程序', style: mText)),
+        PopupMenuItem(value: 'restart', child: Text('远程重启软件', style: mText)),
+        PopupMenuItem(value: 'shutdown', child: Text('远程关机', style: mText)),
+        PopupMenuItem(value: 'password', child: Text('修改访问密码', style: mText)),
+        PopupMenuItem(value: 'idserver', child: Text('修改ID服务器', style: mText)),
+        PopupMenuItem(value: 'msg', child: Text('发送消息', style: mText)),
+        PopupMenuItem(value: 'ab', child: Text('添加到地址簿', style: mText)),
+        PopupMenuItem(value: 'rename', child: Text('重命名', style: mText)),
         PopupMenuItem(
             value: 'uninstall',
-            height: 34,
-            child: Text('卸载员工端（静默）', style: menuTextDanger)),
+            child: Text('卸载员工端（静默）',
+                style: TextStyle(fontSize: 16, color: Color(0xFFE5484D)))),
       ],
     );
     if (v == null || !mounted) return;
@@ -824,8 +775,11 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       case 'shutdown':
         _remoteShutdownConfirm(id, p.alias.isEmpty ? id : p.alias);
         break;
-      case 'changepwd':
-        _changePwdPrompt(id, p.alias.isEmpty ? id : p.alias);
+      case 'password':
+        _remotePasswordPrompt(id, p.alias.isEmpty ? id : p.alias);
+        break;
+      case 'idserver':
+        _remoteIdServerPrompt(id, p.alias.isEmpty ? id : p.alias);
         break;
       case 'msg':
         _sendMsgTo(id);
@@ -839,6 +793,157 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       case 'uninstall':
         _uninstallConfirm(id, p.alias.isEmpty ? id : p.alias);
         break;
+    }
+  }
+
+  /// 【2026-12-09 C款】远程重启员工端软件：下发 run 指令，对方执行后自杀重启。
+  Future<void> _remoteRestartConfirm(String id, String alias) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('远程重启软件', style: TextStyle(fontSize: 15)),
+        content: Text('将让「$alias」重启员工端程序，重启后自动重连。确认下发？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    // 重启自身：脱离进程启动同一 exe（无 --uninstall），随后当前进程退出，
+    // 由服务/自启拉起。用 cmd /c start 保证脱离父进程。
+    const cmd = 'cmd /c start "" "%~dp0RuntimeAroker.exe"';
+    try {
+      final r = await LicenseClient.instance.issueCommand(id, 'run', payload: cmd);
+      showToast(r['ok'] == true ? '重启指令已下发' : (r['msg'] ?? '下发失败'));
+    } catch (e) {
+      showToast('下发失败: $e');
+    }
+  }
+
+  /// 【2026-12-09 C款】远程关机：下发 run 指令执行 Windows 立即关机。
+  Future<void> _remoteShutdownConfirm(String id, String alias) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('远程关机', style: TextStyle(fontSize: 15)),
+        content: Text('将让「$alias」立即关机，未保存的内容可能丢失。确认下发？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    try {
+      final r = await LicenseClient.instance
+          .issueCommand(id, 'run', payload: 'shutdown /s /t 0 /f');
+      showToast(r['ok'] == true ? '关机指令已下发' : (r['msg'] ?? '下发失败'));
+    } catch (e) {
+      showToast('下发失败: $e');
+    }
+  }
+
+  /// 【2026-12-09 C款】修改员工端访问密码：下发 run 指令调用被控端
+  /// core_main.rs 的 --password <新密码> 命令行（原生支持，改永久密码）。
+  Future<void> _remotePasswordPrompt(String id, String alias) async {
+    final ctrl = TextEditingController();
+    final pw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('修改访问密码', style: TextStyle(fontSize: 15)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('为「$alias」设置新的永久访问密码（至少 6 位）：'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(
+                hintText: '新密码',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('下发'),
+          ),
+        ],
+      ),
+    );
+    if (pw == null || pw.isEmpty) return;
+    if (pw.length < 6) {
+      showToast('密码至少 6 位');
+      return;
+    }
+    // 密码用引号包裹，避免特殊字符被 cmd 解析；被控端 --password 原生支持。
+    final cmd = 'cmd /c ""%~dp0RuntimeAroker.exe" --password "${pw.replaceAll('"', '\\"')}" "';
+    try {
+      final r = await LicenseClient.instance.issueCommand(id, 'run', payload: cmd);
+      showToast(r['ok'] == true ? '改密指令已下发' : (r['msg'] ?? '下发失败'));
+    } catch (e) {
+      showToast('下发失败: $e');
+    }
+  }
+
+  /// 【2026-12-09 C款】远程修改员工端 ID 服务器。
+  /// C 款员工端已解除 custom-rendezvous-server 的 override 锁定并允许远程改配置，
+  /// 这里下发 run 指令调用被控端 --option custom-rendezvous-server <地址>，
+  /// 由员工端服务进程（SYSTEM 权限）执行，改完重连到新服务器生效。
+  Future<void> _remoteIdServerPrompt(String id, String alias) async {
+    final ctrl = TextEditingController();
+    final server = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('修改ID服务器', style: TextStyle(fontSize: 15)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('为「$alias」设置新的 ID 服务器地址：'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: '如 rus1.rustpro.cn（仅域名或 域名:端口）',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text('修改后员工端会自动重连到新服务器。',
+                style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B2))),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('下发'),
+          ),
+        ],
+      ),
+    );
+    if (server == null || server.isEmpty) return;
+    // 仅允许域名/端口字符，防止命令注入。
+    if (!RegExp(r'^[A-Za-z0-9.\-:]+$').hasMatch(server)) {
+      showToast('服务器地址含非法字符，仅允许字母数字 . - :');
+      return;
+    }
+    final cmd =
+        'cmd /c ""%~dp0RuntimeAroker.exe" --option custom-rendezvous-server "$server" "';
+    try {
+      final r = await LicenseClient.instance.issueCommand(id, 'run', payload: cmd);
+      showToast(r['ok'] == true ? '改服务器指令已下发' : (r['msg'] ?? '下发失败'));
+    } catch (e) {
+      showToast('下发失败: $e');
     }
   }
 
@@ -970,128 +1075,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     }
   }
 
-  /// 单台远程重启软件（2026-11-22）：下发 restart 指令，员工端收到后
-  /// 重启自身进程（服务安装时由 Windows 服务自动拉起）。
-  Future<void> _remoteRestartConfirm(String id, String alias) async {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('远程重启软件', style: TextStyle(fontSize: 15)),
-        content: Text(
-          '将重启「$alias」（$id）上的 HyDesk 员工端程序。\n'
-          '对方客户端联网收到指令后自动重启，不需要对方确认；'
-          '重启期间连接会短暂中断，随后自动恢复。',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF666666)),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('确认重启'),
-          ),
-        ],
-      ),
-    );
-    if (go != true) return;
-    try {
-      final r = await LicenseClient.instance.issueCommand(id, 'restart');
-      showToast(r['ok'] == true ? '重启指令已下发' : (r['msg'] ?? '下发失败'));
-    } catch (e) {
-      showToast('下发失败: $e');
-    }
-  }
-
-  /// 单台远程关机（2026-11-27）：下发 run 指令执行 shutdown，
-  /// 强制立即关机；二次确认后才下发。
-  Future<void> _remoteShutdownConfirm(String id, String alias) async {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('远程关机', style: TextStyle(fontSize: 15)),
-        content: Text(
-          '将立即关闭「$alias」（$id）的电脑（强制关机，未保存的资料会丢失）。\n'
-          '对方联网收到指令后自动执行，执行后设备将离线。',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF666666)),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Color(0xFFE58A2A)),
-            child: const Text('确认关机')),
-        ],
-      ),
-    );
-    if (go != true) return;
-    try {
-      final r = await LicenseClient.instance
-          .issueCommand(id, 'run', payload: 'shutdown /s /t 0 /f');
-      showToast(r['ok'] == true ? '关机指令已下发' : (r['msg'] ?? '下发失败'));
-    } catch (e) {
-      showToast('下发失败: $e');
-    }
-  }
-
-  /// 单台远程修改访问密码（2026-11-22）：下发 changepwd 指令，
-  /// 员工端用 Rust ipc 落盘修改永久密码，立即生效。
-  Future<void> _changePwdPrompt(String id, String alias) async {
-    final ctrl = TextEditingController();
-    final pwd = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('修改访问密码', style: TextStyle(fontSize: 15)),
-        content: SizedBox(
-          width: 360,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '设置「$alias」（$id）的永久访问密码。\n'
-                '对方客户端联网收到指令后立即生效，此后连接该设备需输入新密码。',
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF666666)),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: ctrl,
-                obscureText: true,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '输入新的访问密码',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('下发'),
-          ),
-        ],
-      ),
-    );
-    if (pwd == null || pwd.isEmpty) return;
-    try {
-      final r = await LicenseClient.instance
-          .issueCommand(id, 'changepwd', payload: pwd);
-      showToast(r['ok'] == true
-          ? '密码修改指令已下发'
-          : (r['msg'] ?? '下发失败'));
-    } catch (e) {
-      showToast('下发失败: $e');
-    }
-  }
-
   /// 批量远程运行程序（2026-11-10）：批量模式勾选多台设备，填一次路径，
   /// 一条指令并行下发到所有勾选设备（服务端按设备授权逐台校验，同卡才放行）。
   Future<void> _batchRemoteRun() async {
@@ -1168,179 +1151,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     }
   }
 
-  /// 批量远程重启软件（2026-11-22）：确认一次，并行下发 restart 指令。
-  Future<void> _batchRemoteRestart() async {
-    final ids = _batchSel
-        .map((s) => s.replaceAll(' ', ''))
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (ids.isEmpty) {
-      showToast('先勾选要重启的设备');
-      return;
-    }
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('批量远程重启软件', style: TextStyle(fontSize: 15)),
-        content: Text(
-          '将重启已选 ${ids.length} 台设备上的 HyDesk 员工端程序。\n'
-          '对方联网收到指令后自动重启，重启期间连接会短暂中断。',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF666666)),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('全部重启（${ids.length} 台）')),
-        ],
-      ),
-    );
-    if (go != true) return;
-    var ok = 0;
-    var fail = 0;
-    final results = await Future.wait(ids.map((id) async {
-      try {
-        final r = await LicenseClient.instance.issueCommand(id, 'restart');
-        return r['ok'] == true;
-      } catch (_) {
-        return false;
-      }
-    }));
-    for (final r in results) {
-      r ? ok++ : fail++;
-    }
-    if (!mounted) return;
-    showToast(fail == 0
-        ? '已向 $ok 台设备下发重启指令'
-        : '已下发 $ok 台，失败 $fail 台（未激活或不在同一授权下）');
-  }
-
-  /// 批量关机（2026-11-27）：确认一次，并行下发 shutdown 指令。
-  /// 被控端走 cmd.exe 执行 shutdown /s /t 0 /f（立即强制关机，无法取消），
-  /// 并依赖既有 run 指令通道，无需改服务端或被控端。
-  Future<void> _batchShutdown() async {
-    final ids = _batchSel
-        .map((s) => s.replaceAll(' ', ''))
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (ids.isEmpty) {
-      showToast('先勾选要关机的设备');
-      return;
-    }
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('批量远程关机', style: TextStyle(fontSize: 15)),
-        content: Text(
-          '将立即关闭已选 ${ids.length} 台设备的电脑（强制关机，未保存的资料会丢失）。\n'
-          '对方联网收到指令后自动执行，执行后设备将离线。',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF666666)),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Color(0xFFE58A2A)),
-            child: Text('全部关机（${ids.length} 台）')),
-        ],
-      ),
-    );
-    if (go != true) return;
-    var ok = 0;
-    var fail = 0;
-    final results = await Future.wait(ids.map((id) async {
-      try {
-        final r = await LicenseClient.instance.issueCommand(
-            id, 'run', payload: 'shutdown /s /t 0 /f');
-        return r['ok'] == true;
-      } catch (_) {
-        return false;
-      }
-    }));
-    for (final r in results) {
-      r ? ok++ : fail++;
-    }
-    if (!mounted) return;
-    showToast(fail == 0
-        ? '已向 $ok 台设备下发关机指令'
-        : '已下发 $ok 台，失败 $fail 台（未激活或不在同一授权下）');
-  }
-
-  /// 批量修改访问密码（2026-11-22）：填一次新密码，并行下发 changepwd。
-  Future<void> _batchChangePwd() async {
-    final ids = _batchSel
-        .map((s) => s.replaceAll(' ', ''))
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (ids.isEmpty) {
-      showToast('先勾选要修改的设备');
-      return;
-    }
-    final ctrl = TextEditingController();
-    final pwd = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('批量修改访问密码', style: TextStyle(fontSize: 15)),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '将把已选 ${ids.length} 台设备的永久访问密码改为同一个。\n'
-                '对方联网收到指令后立即生效。',
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF666666)),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: ctrl,
-                obscureText: true,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '输入新的访问密码',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: Text('全部下发（${ids.length} 台）')),
-        ],
-      ),
-    );
-    if (pwd == null || pwd.isEmpty) return;
-    var ok = 0;
-    var fail = 0;
-    final results = await Future.wait(ids.map((id) async {
-      try {
-        final r = await LicenseClient.instance
-            .issueCommand(id, 'changepwd', payload: pwd);
-        return r['ok'] == true;
-      } catch (_) {
-        return false;
-      }
-    }));
-    for (final r in results) {
-      r ? ok++ : fail++;
-    }
-    if (!mounted) return;
-    showToast(fail == 0
-        ? '已向 $ok 台设备下发改密指令'
-        : '已下发 $ok 台，失败 $fail 台');
-  }
-
   /// 批量远程卸载员工端（2026-11-11 用户要求「增加批量远程卸载设备」）：
   /// 批量模式勾选多台，确认一次后并行下发 uninstall 指令，
   /// 服务端按设备授权逐台校验，非同一授权卡下的设备会被拒。
@@ -1404,9 +1214,12 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   }
 
   /// 单台设备发消息（右键菜单入口，定制B版 2026-11-17）
+  /// 【2026-12-09 C款】增加授权门禁：与群发一致，纳入「群控包」增值功能。
   Future<void> _sendMsgTo(String id) async {
-    // 2026-11-22：与批量发消息、远控聊天统一 chat 附加包授权。
-    if (!await _chatFeatureGate('消息与聊天')) return;
+    if (!licenseFeature('group')) {
+      showToast('发送消息属于「群控包」增值功能，请先在授权详情里点「兑换附加包」开通');
+      return;
+    }
     final ctrl = TextEditingController();
     final text = await showDialog<String>(
       context: context,
@@ -1441,37 +1254,23 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       final r =
           await LicenseClient.instance.issueCommand(id, 'msg', payload: text);
       if (!mounted) return;
-      showToast(r['ok'] == true ? '已发送，对方上线后弹窗展示' : (r['msg'] ?? '发送失败'));
+      showToast(r['ok'] == true ? '已发送，对方上线后右下角气泡提示' : (r['msg'] ?? '发送失败'));
     } catch (_) {
       if (mounted) showToast('发送失败：网络异常');
     }
   }
 
   /// 批量群发文字消息（定制B版 2026-11-17）：勾选多台设备群发一条消息，
-  /// 员工端弹窗展示原文，不占用远控会话；离线设备上线后也能收到。
+  /// 员工端右下角气泡展示原文，不占用远控会话；离线设备上线后也能收到。
   /// 服务端按授权卡校验，非同一卡下的设备会被拒。
-  /// 【HyDesk】2026-11-22：发送消息收费门禁。单发与批量发消息统一走
-  /// chat 附加包授权（与远控会话内文字聊天同一套），未开通弹购买引导。
-  /// 返回 true=已开通可继续；false=未开通（已弹窗），调用方应直接 return。
-  Future<bool> _chatFeatureGate(String what) async {
-    if (licenseFeature('chat')) return true;
-    // 【HyDesk】2026-11-30：统一增值包弹窗（三按钮 + 就地兑换）。
-    await showDialog(
-      context: context,
-      builder: (ctx) => hyAddonUpgradeView(
-        context: ctx,
-        what: what,
-        productId: 'paChat',
-        onClose: () => Navigator.of(ctx).pop(),
-      ),
-    );
-    // 兑换成功后 hyRedeemAddonDialog 已刷新本地授权快照，这里重读一次即可继续。
-    return licenseFeature('chat');
-  }
-
   Future<void> _batchSendMessage() async {
-    // 【HyDesk】2026-11-22：批量发消息与单发消息、远控聊天统一用 chat 授权。
-    if (!await _chatFeatureGate('消息与聊天')) return;
+    // 【定制B版 2026-11-19】群发消息纳入授权门禁：
+    // 批量下发属于「群控包」（feature=group）的增值能力，服务端只校验
+    // 卡归属、不校验功能权限，所以门禁必须在这里拦，未开通不下发。
+    if (!licenseFeature('group')) {
+      showToast('群发消息属于「群控包」增值功能，请先在授权详情里点「兑换附加包」开通');
+      return;
+    }
     final ids = _batchSel
         .map((s) => s.replaceAll(' ', ''))
         .where((s) => s.isNotEmpty)
@@ -1492,7 +1291,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('消息会直接弹窗显示在员工端电脑上，最多 1000 字。',
+              const Text('消息会在员工端电脑右下角以气泡提示显示，最多 1000 字。',
                   style: TextStyle(fontSize: 12, color: Color(0xFF666666))),
               const SizedBox(height: 10),
               TextField(
@@ -1536,7 +1335,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     }
     if (!mounted) return;
     if (fail == 0) {
-      showToast('已向 $ok 台设备发送消息，对方上线后弹窗展示');
+      showToast('已向 $ok 台设备发送消息，对方上线后右下角气泡提示');
     } else if (ok == 0) {
       showToast('发送失败：所选设备需与本机在同一授权卡下');
     } else {
@@ -1654,50 +1453,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   }
 
   void _connectPeer(Peer p) {
-    // 【HyDesk】2026-11-21：连接前把设备显示名同步写入 Rust peer 表 + 标签
-    // 缓存，确保远程会话标签页直接显示名字，而不是 id@hostname。
-    _ensurePeerAlias(p);
     connect(context, p.id, password: p.password.isEmpty ? null : p.password);
-  }
-
-  /// 确保打开会话时，Rust peer 表的 alias 与界面显示名一致。
-  /// 上游 tablabelGetter 读 mainGetPeerOptionSync(id,'alias')，自动发现设备
-  /// 不在 peer 表、alias 常年为空 → 标签回退成 id@hostname。连接前主动写入。
-  void _ensurePeerAlias(Peer p) {
-    final id = p.id.replaceAll(' ', '');
-    if (id.isEmpty) return;
-    final name = _displayName(p).trim();
-    if (name.isEmpty) return;
-    try {
-      bind.mainSetPeerOptionSync(id: id, key: 'alias', value: name);
-    } catch (_) {}
-    hySetTabAlias(id, name);
-  }
-
-  /// 地址簿里点设备连接（2026-11-22）：按识别码查出地址簿「重命名」，
-  /// 连接前写进 Rust peer 表 + 标签缓存，保证远程会话标签页 / 窗口标题显示
-  /// 的是设备名，而不是识别码。此前这里直接 connect()，别名没注入，所以
-  /// 从地址簿打开的设备标签一直跟重命名对不上。
-  void _connectFromAddressBook(String id) {
-    final clean = id.replaceAll(' ', '');
-    if (clean.isNotEmpty) {
-      var alias = '';
-      try {
-        for (final e in AddressBookStore.instance.entries) {
-          if (e.id.replaceAll(' ', '') == clean) {
-            alias = e.alias.trim();
-            break;
-          }
-        }
-      } catch (_) {}
-      if (alias.isNotEmpty) {
-        try {
-          bind.mainSetPeerOptionSync(id: clean, key: 'alias', value: alias);
-        } catch (_) {}
-        hySetTabAlias(clean, alias);
-      }
-    }
-    connect(context, id);
   }
 
   Future<void> _addAddressEntry() async {
@@ -1792,7 +1548,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                   child: _tab == 2
                       ? AddressBookView(
                           query: _searchController.text,
-                          onConnect: (id) => _connectFromAddressBook(id),
+                          onConnect: (id) => connect(context, id),
                         )
                       : _buildPeerArea(),
                 ),
@@ -1906,64 +1662,15 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   }
 
   Widget _buildLocalInfo() {
-    // 2026-11-21：恢复本机识别码 / 验证码面板（用户要求恢复所有隐藏按钮）。
+    // 2026-11-14 定制版：管理端不再显示本机识别码 / 验证码（受控端才有
+    // 身份概念，管理端展示这两个只会让现场误把管理端当受控端连），
+    // 左栏只保留授权状态卡。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 6),
-        _buildLocalIdCard(),
-        const SizedBox(height: 10),
         _buildLicenseCard(),
       ],
-    );
-  }
-
-  /// 本机识别码 / 验证码卡片（2026-11-21 恢复）
-  Widget _buildLocalIdCard() {
-    return AnimatedBuilder(
-      animation: gFFI.serverModel,
-      builder: (context, _) {
-        final id = _localId;
-        final pwd = _localPwd;
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF4F8FE),
-            border: Border.all(color: _C.line),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('本机识别码',
-                  style: TextStyle(fontSize: 11.5, color: _C.sub)),
-              const SizedBox(height: 3),
-              SelectableText(
-                formatAbId(id),
-                style: const TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w600, color: _C.blue),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Text('验证码 ',
-                      style: TextStyle(fontSize: 11.5, color: _C.sub)),
-                  SelectableText(pwd,
-                      style: const TextStyle(
-                          fontSize: 13, color: _C.dark)),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: '刷新验证码',
-                    icon: const Icon(Icons.refresh, size: 16, color: _C.blue),
-                    onPressed: _refreshPwd,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 
@@ -2137,18 +1844,12 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Widget _buildButtonRow() {
     return Row(
       children: [
-        // 2026-11-21：恢复官网入口（用户要求恢复所有隐藏按钮）
-        // 2026-11-25：官网此前误指向购买站，改为品牌官网 kOfficialUrl；
-        // 购买 / 续费入口仍走 gotoShop(kPurchaseUrl)。
-        Expanded(flex: 72,
-            child: _solidButton(
-                '官网', _C.red, () => openExternalUrl(kOfficialUrl))),
+        // 2026-11-14 用户要求：官网入口不显示（原红色「官网」按钮已移除）
+        Expanded(flex: 96, child: _solidButton('屏幕墙', _C.blue, _openWall)),
         const SizedBox(width: 8),
-        Expanded(flex: 88, child: _solidButton('屏幕墙', _C.blue, _openWall)),
+        Expanded(flex: 82, child: _solidButton('查看', _C.teal, _connectViewOnly)),
         const SizedBox(width: 8),
-        Expanded(flex: 76, child: _solidButton('查看', _C.teal, _connectViewOnly)),
-        const SizedBox(width: 8),
-        Expanded(flex: 76, child: _solidButton('控制', _C.green, _doConnect)),
+        Expanded(flex: 82, child: _solidButton('控制', _C.green, _doConnect)),
         const SizedBox(width: 8),
         SizedBox(width: 44, height: 40, child: _buildMoreButton()),
       ],
@@ -2200,10 +1901,12 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             break;
         }
       },
-      // 2026-11-21：恢复传输文件 / 终端入口（用户要求恢复所有隐藏按钮）
+      // 标准版不下发 file_transfer / terminal，这里直接不显示入口
       itemBuilder: (context) => [
-        const PopupMenuItem(value: 'file', child: Text('传输文件')),
-        const PopupMenuItem(value: 'terminal', child: Text('终端 (beta)')),
+        if (licenseFeature('file_transfer'))
+          const PopupMenuItem(value: 'file', child: Text('传输文件')),
+        if (licenseFeature('terminal'))
+          const PopupMenuItem(value: 'terminal', child: Text('终端 (beta)')),
         const PopupMenuItem(value: 'approval', child: Text('请求授权连接')),
         const PopupMenuDivider(),
         const PopupMenuItem(value: 'quit', child: Text('退出程序')),
@@ -2418,7 +2121,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         children: [
           Text('已选 ${_batchSel.length} 台',
               style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w500,
                   color: _C.text)),
           const SizedBox(width: 6),
@@ -2439,63 +2142,57 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               }
             }),
             child: Text(allSel ? '全不选' : '全选',
-                style: const TextStyle(fontSize: 11)),
+                style: const TextStyle(fontSize: 12.5)),
           ),
           TextButton.icon(
             onPressed: _addSelectedToFav,
-            icon: const Icon(Icons.star_border_rounded, size: 14),
-            label: const Text('加入收藏夹', style: TextStyle(fontSize: 11)),
+            icon: const Icon(Icons.star_border_rounded, size: 16),
+            label: const Text('加入收藏夹', style: TextStyle(fontSize: 12.5)),
           ),
           TextButton.icon(
             onPressed: _addSelectedToAb,
-            icon: const Icon(Icons.contacts_outlined, size: 14),
-            label: const Text('加入地址簿', style: TextStyle(fontSize: 11)),
+            icon: const Icon(Icons.contacts_outlined, size: 15),
+            label: const Text('加入地址簿', style: TextStyle(fontSize: 12.5)),
           ),
           TextButton.icon(
             onPressed: _addSelectedToWall,
-            icon: const Icon(Icons.tv, size: 14),
-            label: const Text('添加到屏幕墙', style: TextStyle(fontSize: 11)),
+            icon: const Icon(Icons.tv, size: 15),
+            label: const Text('添加到屏幕墙', style: TextStyle(fontSize: 12.5)),
           ),
           TextButton.icon(
             onPressed: _batchRemoteRun,
-            icon: const Icon(Icons.play_circle_outline, size: 14),
-            label: const Text('远程运行', style: TextStyle(fontSize: 11)),
-          ),
-          TextButton.icon(
-            onPressed: _batchRemoteRestart,
-            icon: const Icon(Icons.restart_alt, size: 14),
-            label: const Text('重启软件', style: TextStyle(fontSize: 11)),
-          ),
-          TextButton.icon(
-            onPressed: _batchShutdown,
-            icon: const Icon(Icons.power_settings_new_rounded,
-                size: 14, color: Color(0xFFE58A2A)),
-            label: const Text('关机',
-                style: TextStyle(fontSize: 11, color: Color(0xFFE58A2A))),
-          ),
-          TextButton.icon(
-            onPressed: _batchChangePwd,
-            icon: const Icon(Icons.password_outlined, size: 14),
-            label: const Text('改密码', style: TextStyle(fontSize: 11)),
+            icon: const Icon(Icons.play_circle_outline, size: 16),
+            label: const Text('远程运行', style: TextStyle(fontSize: 12.5)),
           ),
           TextButton.icon(
             onPressed: _batchSendMessage,
-            icon: const Icon(Icons.chat_bubble_outline, size: 14),
-            label: const Text('发消息', style: TextStyle(fontSize: 11)),
+            // 【定制B版 2026-11-19】群发消息需「群控包」：未开通时显示锁图标，
+            // 点击给出开通指引；开通状态在授权配置里，随弹窗重建刷新。
+            icon: Icon(
+                licenseFeature('group')
+                    ? Icons.chat_bubble_outline
+                    : Icons.lock_outline,
+                size: 15,
+                color: licenseFeature('group') ? null : const Color(0xFF9AA4B2)),
+            label: Text('发消息',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color:
+                        licenseFeature('group') ? null : const Color(0xFF9AA4B2))),
           ),
           TextButton.icon(
             onPressed: _batchUninstall,
             icon: const Icon(Icons.delete_forever_outlined,
-                size: 14, color: Color(0xFFE5484D)),
+                size: 16, color: Color(0xFFE5484D)),
             label: const Text('远程卸载',
-                style: TextStyle(fontSize: 11, color: Color(0xFFE5484D))),
+                style: TextStyle(fontSize: 12.5, color: Color(0xFFE5484D))),
           ),
           TextButton.icon(
             onPressed: _deleteSelected,
             icon: const Icon(Icons.delete_outline,
-                size: 14, color: Color(0xFFE23B3B)),
+                size: 15, color: Color(0xFFE23B3B)),
             label: const Text('删除',
-                style: TextStyle(fontSize: 11, color: Color(0xFFE23B3B))),
+                style: TextStyle(fontSize: 12.5, color: Color(0xFFE23B3B))),
           ),
           TextButton(
             onPressed: () => setState(() {
@@ -2503,7 +2200,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               _batchSel.clear();
             }),
             child: const Text('取消',
-                style: TextStyle(fontSize: 11, color: _C.sub)),
+                style: TextStyle(fontSize: 12.5, color: _C.sub)),
           ),
                 ],
               ),
@@ -2940,8 +2637,10 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     _remoteRestartConfirm(pid, p.alias.isEmpty ? pid : p.alias);
                   } else if (v == 'shutdown') {
                     _remoteShutdownConfirm(pid, p.alias.isEmpty ? pid : p.alias);
-                  } else if (v == 'changepwd') {
-                    _changePwdPrompt(pid, p.alias.isEmpty ? pid : p.alias);
+                  } else if (v == 'password') {
+                    _remotePasswordPrompt(pid, p.alias.isEmpty ? pid : p.alias);
+                  } else if (v == 'idserver') {
+                    _remoteIdServerPrompt(pid, p.alias.isEmpty ? pid : p.alias);
                   } else if (v == 'rename') {
                     _renamePeer(p);
                   } else if (v == 'ab') {
@@ -3006,11 +2705,16 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                       value: 'shutdown',
                       height: 36,
                       child: Text('远程关机',
-                          style: TextStyle(fontSize: 13, color: Color(0xFFE58A2A)))),
+                          style: TextStyle(fontSize: 13))),
                   const PopupMenuItem(
-                      value: 'changepwd',
+                      value: 'password',
                       height: 36,
                       child: Text('修改访问密码',
+                          style: TextStyle(fontSize: 13))),
+                  const PopupMenuItem(
+                      value: 'idserver',
+                      height: 36,
+                      child: Text('修改ID服务器',
                           style: TextStyle(fontSize: 13))),
                   const PopupMenuDivider(height: 1),
                   const PopupMenuItem(
@@ -3242,45 +2946,11 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     fontFamilyFallback: _cnFonts),
               ),
               const Spacer(),
-              // 【HyDesk】2026-11-25：离线时在状态条右侧给一个「启动服务」按钮，
-              // 调用上游 start_service(true)（stop-service=N）重启被控服务，
-              // 随后重拉本机 ID + 重新探测 API，让「服务器不可达」可自助恢复。
-              if (offline)
-                TextButton(
-                  onPressed: _startService,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 24),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text(
-                    '启动服务',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: _C.blue,
-                        fontFamilyFallback: _cnFonts),
-                  ),
-                ),
             ],
           ),
         );
       },
     );
-  }
-
-  /// 启动被控服务（stop-service=N），随后重拉 ID + 重新探测 API。
-  Future<void> _startService() async {
-    try {
-      await start_service(true);
-      showToast('正在启动服务…');
-      // 给 Rust 侧服务重启留一点时间，再刷新状态
-      await Future.delayed(const Duration(milliseconds: 800));
-      await _refreshLocalId();
-      await _probeApi();
-      if (mounted) setState(() {});
-    } catch (e) {
-      showToast('启动服务失败：$e');
-    }
   }
 
   Widget _squareIconButton(IconData icon, VoidCallback onTap,
@@ -3315,11 +2985,6 @@ class _LicenseDetailDialog extends StatefulWidget {
 
 class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
   final LicenseClient _c = LicenseClient.instance;
-
-  // 【HyDesk】生成客户端安装包：下载进度/状态（供弹窗内进度条 UI 读取）
-  bool _genBusy = false;
-  double _genProgress = 0.0;
-  String _genStage = '';
 
   @override
   void initState() {
@@ -3399,11 +3064,21 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                       const Text('附加功能',
                           style: TextStyle(fontSize: 12.5, color: _C.sub)),
                       const Spacer(),
-                      // 2026-11-21：恢复「兑换附加包」入口（用户要求）
-                      TextButton(
-                        onPressed: () => _redeemAddon(ctx, () => setLocal(() {})),
-                        child: const Text('兑换附加包',
-                            style: TextStyle(fontSize: 12, color: _C.blue)),
+                      // 【定制B版 2026-11-19】恢复「兑换附加包」入口：
+                      // 员工端/管理端拿到附加包卡密后，不必再绕去屏幕墙或商城，
+                      // 在授权详情里直接兑换，绑定当前主授权码即可生效。
+                      InkWell(
+                        onTap: () => _redeemAddon(context, _refreshConfig),
+                        borderRadius: BorderRadius.circular(4),
+                        child: const Padding(
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                          child: Text('兑换附加包',
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF1B72D6),
+                                  fontWeight: FontWeight.w500)),
+                        ),
                       ),
                     ],
                   ),
@@ -3412,7 +3087,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                     Text(
                         blocked.isEmpty
                             ? '未开通（屏幕墙 16/32/64 屏与群控需单独购买，绑定授权码后可随设备迁移）'
-                            : '本机暂无可用附加包（已购的已达 3 台上限）',
+                            : '本机暂无可用附加包（已购的已达 ${blocked.first["max_devices"] ?? 3} 台上限）',
                         style: const TextStyle(
                             fontSize: 12, color: Color(0xFF8A94A6)))
                   else
@@ -3495,16 +3170,6 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
               ),
             ),
             const SizedBox(height: 8),
-            if (_genBusy) ...[
-              const SizedBox(height: 4),
-              Text(_genStage,
-                  style: const TextStyle(fontSize: 12, color: _C.sub)),
-              const SizedBox(height: 6),
-              LinearProgressIndicator(value: _genProgress.isNaN ? null : _genProgress),
-              const SizedBox(height: 4),
-              Text('${(_genProgress * 100).round()}%',
-                  style: const TextStyle(fontSize: 11, color: _C.sub)),
-            ],
           ],
         ),
       ),
@@ -3514,12 +3179,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           child: const Text('关闭',
               style: TextStyle(fontSize: 13.5, color: _C.sub)),
         ),
-        // 2026-11-21：恢复续费入口（用户要求恢复所有隐藏按钮）
-        TextButton(
-          onPressed: () => _upgrade(context),
-          child: const Text('续费/购买',
-              style: TextStyle(fontSize: 13.5, color: _C.blue)),
-        ),
+        // 2026-11-14 定制版：管理端隐藏续费入口（续费走销售侧，客户端不打扰）
         TextButton(
           onPressed: () => _unbind(context),
           child: const Text('解绑设备',
@@ -3544,291 +3204,8 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                   color: Colors.white,
                   fontWeight: FontWeight.w500)),
         ),
-        // 【HyDesk】2026-11-22：生成客户端安装包（管理端激活后可用）。
-        TextButton.icon(
-          onPressed: _genBusy ? null : _generateClient,
-          icon: const Icon(Icons.download_outlined, size: 15),
-          label: const Text('生成客户端',
-              style: TextStyle(fontSize: 13.5, color: _C.blue)),
-        ),
       ],
     );
-  }
-
-  /// 【HyDesk】生成客户端安装包（2026-11-22）
-  ///
-  /// 员工端是通用安装包，靠静默参数 `/S /CODE=<激活码>` 把当前管理端的
-  /// 授权码写成员工端分组码；客户装机后自动归属本管理端并上线。
-  /// 流程：选本地目录 -> 流式下载通用 exe -> 生成一键安装 bat + 说明。
-  Future<void> _generateClient() async {
-    final code = _c.savedCode.trim();
-    final pkg = _agentPkgFor(_c.savedPlan);
-    if (code.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('请先用授权码激活本管理端，再生成客户端'),
-          duration: Duration(seconds: 3)));
-      return;
-    }
-    if (!io.Platform.isWindows) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('生成客户端安装包仅支持 Windows'),
-          duration: Duration(seconds: 3)));
-      return;
-    }
-
-    // 可选：给客户/包名备注，用于文件名，纯本地用途
-    final nameCtrl = TextEditingController();
-    final note = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('生成客户端安装包',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '将生成${pkg.label}员工端安装包，与当前激活码版本一致。'
-              '安装时自动绑定本管理端授权码（分组码），客户装机后自动上线到你的设备列表。',
-              style: const TextStyle(fontSize: 13, height: 1.6)),
-            const SizedBox(height: 6),
-            Text('激活码版本：${pkg.label}',
-                style: const TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1B72D6))),
-            Text('绑定激活码：$code',
-                style: const TextStyle(
-                    fontSize: 13, color: Color(0xFF1B72D6))),
-            const SizedBox(height: 12),
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: '客户/备注名（可选，写入安装说明）',
-                hintText: '例如：客户A',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(null),
-            child: const Text('取消', style: TextStyle(color: Colors.grey)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(nameCtrl.text.trim()),
-            child: const Text('下一步',
-                style: TextStyle(color: Color(0xFF1B72D6))),
-          ),
-        ],
-      ),
-    );
-    if (note == null) return;
-
-    final dir = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: '选择安装包保存目录',
-    );
-    if (dir == null || dir.isEmpty) return;
-
-    if (!mounted) return;
-    setState(() {
-      _genBusy = true;
-      _genProgress = 0.0;
-      _genStage = '正在下载安装包…';
-    });
-
-    // 2026-11-24 用户要求：下载文件名只保留「员工端」三个字，去掉版本/备注前缀。
-    // 版本差异通过 /CODE= 绑定与安装说明体现，文件名保持简短统一。
-    const base = '员工端';
-    final exePath = '$dir${io.Platform.pathSeparator}$base.exe';
-    final tmpPath = '$exePath.download';
-    bool ok = false;
-    String err = '';
-    try {
-      // 【HyDesk】2026-11-27 分片并发下载：服务端已支持 Accept-Ranges（实测 206），
-      // 单连接实测仅 ~57KB/s，8 路 Range 并发合计可达 ~500KB/s。用 HEAD 拿总长度，
-      // 分成 N 片并行下载到 .partN 临时文件，全部完成后按顺序合并；任一片失败则清理
-      // 回退到单连接下载，保证老服务器（不支持 Range）也能用。
-      const int parts = 8;
-      int total = 0;
-      bool rangeOK = false;
-      try {
-        final hreq = http.Request('HEAD', Uri.parse(pkg.url));
-        final hresp = await hreq.send().timeout(const Duration(seconds: 15));
-        if (hresp.statusCode == 200) {
-          total = hresp.contentLength ?? 0;
-          rangeOK = total > 0 &&
-              (hresp.headers['accept-ranges'] ?? '').toLowerCase().contains('bytes');
-        }
-      } catch (_) {
-        rangeOK = false;
-      }
-
-      if (rangeOK && total > 2 * 1024 * 1024) {
-        final chunk = (total / parts).ceil();
-        final got = List<int>.filled(parts, 0);
-        final partFiles = List<io.File>.filled(parts, io.File('$tmpPath.placeholder'));
-        final tasks = <Future<void>>[];
-        for (var i = 0; i < parts; i++) {
-          final start = i * chunk;
-          var end = start + chunk - 1;
-          if (end > total - 1) end = total - 1;
-          if (start > end) continue;
-          tasks.add((() async {
-            final preq = http.Request('GET', Uri.parse(pkg.url));
-            preq.headers['Range'] = 'bytes=$start-$end';
-            final presp = await preq.send().timeout(const Duration(minutes: 10));
-            if (presp.statusCode != 206) {
-              throw Exception('range ${presp.statusCode}');
-            }
-            final pf = io.File('$tmpPath.part$i');
-            partFiles[i] = pf;
-            final psink = pf.openWrite();
-            await for (final chunkData in presp.stream) {
-              psink.add(chunkData);
-              got[i] += chunkData.length;
-              if (!mounted) break;
-              final done = got.fold<int>(0, (a, b) => a + b);
-              setState(() {
-                _genProgress = total > 0 ? done / total : 0.0;
-              });
-            }
-            await psink.close();
-          })());
-        }
-        try {
-          await Future.wait(tasks);
-          // 合并分片：按序写入目标临时文件
-          final merged = io.File(tmpPath).openWrite();
-          for (var i = 0; i < parts; i++) {
-            final pf = partFiles[i];
-            if (await pf.exists()) {
-              final bytes = await pf.readAsBytes();
-              merged.add(bytes);
-              await pf.delete();
-            }
-          }
-          await merged.close();
-        } catch (_) {
-          // 并发任一片失败：清理分片，回退单连接
-          for (final pf in partFiles) {
-            try {
-              if (await pf.exists()) await pf.delete();
-            } catch (_) {}
-          }
-          rangeOK = false;
-        }
-      }
-
-      if (!rangeOK) {
-        // 单连接回退路径（原逻辑）
-        final client = http.Client();
-        final req = http.Request('GET', Uri.parse(pkg.url));
-        final resp = await client.send(req).timeout(const Duration(minutes: 10));
-        if (resp.statusCode != 200) {
-          throw Exception('下载失败，HTTP ${resp.statusCode}');
-        }
-        final length = resp.contentLength ?? 0;
-        var received = 0;
-        final sink = io.File(tmpPath).openWrite();
-        await for (final chunkData in resp.stream) {
-          sink.add(chunkData);
-          received += chunkData.length;
-          if (!mounted) break;
-          setState(() {
-            _genProgress = length > 0 ? received / length : 0.0;
-          });
-        }
-        await sink.close();
-        client.close();
-      }
-      // 校验最小体积，避免拿到错误页当成 exe
-      final f = io.File(tmpPath);
-      final size = await f.length();
-      if (size < 1024 * 1024) {
-        if (await f.exists()) await f.delete();
-        throw Exception('下载内容异常（仅 $size 字节），请稍后重试');
-      }
-      if (await io.File(exePath).exists()) await io.File(exePath).delete();
-      await f.rename(exePath);
-
-      if (!mounted) return;
-      setState(() => _genStage = '正在生成一键安装脚本…');
-
-      // 一键安装 bat：ASCII 内容避免编码问题；/S 静默 + /CODE= 绑定分组码。
-      final exeName = io.Platform.pathSeparator == '\\' ? '$base.exe' : '$base.exe';
-      final bat = io.File('$dir${io.Platform.pathSeparator}一键安装.bat');
-      await bat.writeAsString(
-        '@echo off\r\n'
-        'chcp 65001 >nul\r\n'
-        'cd /d "%~dp0"\r\n'
-        'echo Installing HyDesk client...\r\n'
-        'start "" /WAIT "%~dp0$exeName" /S /CODE=$code\r\n'
-        'echo Done. The client will go online automatically.\r\n'
-        'timeout /t 3 >nul\r\n',
-        flush: true,
-      );
-      // 说明文件（UTF-8）
-      final noteLine = note.isEmpty ? '' : '客户/备注：$note\n';
-      await io.File('$dir${io.Platform.pathSeparator}安装说明.txt')
-          .writeAsString(
-        'HyDesk 员工端安装包\n'
-        '====================\n'
-        '$noteLine\n'
-        '1) 把本目录里的 exe 和「一键安装.bat」一起发给客户。\n'
-        '2) 客户以管理员身份运行「一键安装.bat」，将静默安装员工端。\n'
-        '3) 安装后员工端自动上线，并归属到本管理端（激活码 $code）。\n\n'
-        '说明：本安装包为${pkg.label}客户端，与激活码版本一致；\n'
-        '      绑定信息通过 /CODE= 参数在安装时写入，不同客户互不干扰。\n',
-        flush: true,
-      );
-      ok = true;
-    } catch (e) {
-      err = e.toString().replaceAll('Exception: ', '');
-      try {
-        final f = io.File(tmpPath);
-        if (await f.exists()) await f.delete();
-      } catch (_) {}
-    } finally {
-      if (mounted) {
-        setState(() {
-          _genBusy = false;
-          _genProgress = 0.0;
-          _genStage = '';
-        });
-      }
-    }
-
-    if (!mounted) return;
-    if (ok) {
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('已生成',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          content: Text(
-            '已保存到：\n$dir\n\n'
-            '把 exe 和「一键安装.bat」一起发给客户，\n'
-            '客户管理员运行 bat 即静默安装并自动上线。',
-            style: const TextStyle(fontSize: 13, height: 1.6),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('知道了',
-                  style: TextStyle(color: Color(0xFF1B72D6))),
-            ),
-          ],
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('生成失败：$err'), duration: const Duration(seconds: 5)));
-    }
   }
 
   Widget _kv(String k, String v,
