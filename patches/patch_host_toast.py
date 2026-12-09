@@ -249,225 +249,6 @@ def patch_win_input_no_ctrl_p(root):
     print('patched win_input.rs (Ctrl+P local unlock disabled)')
 
 
-def patch_win_input_hide_cursor(root):
-    """隐私屏开启时隐藏受控端本机全部系统光标（2026-11-27 v3）。
-
-    v2 只替换了 OCR_NORMAL=32512（箭头）。用户实测隐私屏里仍会出现
-    I-beam 文本光标（OCR_IBEAM=32513，鼠标悬停在日期文字上）和手形光标
-    （OCR_HAND=32649，悬停在链接/按钮上），光标形态来回切换还造成屏幕闪烁。
-
-    v3：hook 成功后保存全部 13 种系统光标原句柄，逐个用 1x1 全透明光标
-    SetSystemCursor 替换 —— 远控注入的鼠标事件无论触发哪种系统光标，画出来
-    都是透明位图。unhook 前逐个 CopyIcon 恢复，隐私屏关闭立即还原。
-    """
-    p = os.path.join(root, 'src', 'privacy_mode', 'win_input.rs')
-    if not os.path.isfile(p):
-        raise SystemExit('patch failed: win_input.rs not found (hide cursor)')
-    src = read(p)
-    if 'hy_privacy_hide_cursor_v3' in src:
-        print('win_input.rs already patched (privacy hide cursor v3)')
-        return
-
-    # Windows 标准系统光标 OCR_* ID（winapi 0.3.9 未导出常量，用字面量）
-    cursor_ids = ('32512u32, 32513u32, 32514u32, 32515u32, 32516u32, '
-                  '32642u32, 32643u32, 32644u32, 32645u32, 32646u32, '
-                  '32648u32, 32649u32, 32650u32')
-
-    # 1) 钩子建立成功后：保存全部系统光标 + 逐个替换为全透明光标
-    old1 = ('            if hook_keyboard.is_null() {\n'
-            '                return;\n'
-            '            }\n'
-            '\n'
-            '            let mut msg = MSG {')
-    new1 = ('            if hook_keyboard.is_null() {\n'
-            '                return;\n'
-            '            }\n'
-            '\n'
-            '            // 【HyDesk】hy_privacy_hide_cursor_v3: 隐私屏期间把\n'
-            '            // 全部 13 种系统光标替换为 1x1 全透明光标。v2 只换箭头，\n'
-            '            // I-beam(32513)/手形(32649)仍会显示并造成闪烁。\n'
-            '            #[cfg(windows)]\n'
-            '            let hy_saved_cursors: [winapi::shared::windef::HCURSOR; 13] = unsafe {\n'
-            '                use winapi::um::winuser::{CopyIcon, CreateCursor, LoadCursorA, SetSystemCursor};\n'
-            '                let ids: [u32; 13] = [' + cursor_ids + '];\n'
-            '                let mut saved: [winapi::shared::windef::HCURSOR; 13] =\n'
-            '                    [std::ptr::null_mut(); 13];\n'
-            '                // 1x1 单色全透明掩码：AND 全 1 + XOR 全 0 = 完全不显示\n'
-            '                let and_plane: [u8; 4] = [0xFF, 0xFF, 0xFF, 0xFF];\n'
-            '                let xor_plane: [u8; 4] = [0x00, 0x00, 0x00, 0x00];\n'
-            '                for (i, &cid) in ids.iter().enumerate() {\n'
-            '                    // LoadCursorA 第二参数是 LPCSTR（MAKEINTRESOURCE 数值）。\n'
-            '                    let cur = LoadCursorA(std::ptr::null_mut(),\n'
-            '                        cid as winapi::shared::ntdef::LPCSTR);\n'
-            '                    saved[i] = CopyIcon(cur);\n'
-            '                    let blank = CreateCursor(\n'
-            '                        winapi::shared::ntdef::NULL as winapi::shared::minwindef::HINSTANCE,\n'
-            '                        0, 0, 1, 1,\n'
-            '                        and_plane.as_ptr() as *const winapi::shared::ntdef::VOID,\n'
-            '                        xor_plane.as_ptr() as *const winapi::shared::ntdef::VOID,\n'
-            '                    );\n'
-            '                    // SetSystemCursor 成功时接管 blank 句柄，勿手动销毁。\n'
-            '                    if !blank.is_null() { SetSystemCursor(blank, cid); }\n'
-            '                }\n'
-            '                saved\n'
-            '            };\n'
-            '\n'
-            '            let mut msg = MSG {')
-    if old1 not in src:
-        raise SystemExit('patch failed: hide-cursor-v3 start anchor not found')
-    src = src.replace(old1, new1, 1)
-
-    # 2) 解除钩子前逐个恢复原光标
-    old2 = ('            if FALSE == UnhookWindowsHookEx(hook_keyboard as _) {')
-    new2 = ('            // 【HyDesk】hy_privacy_hide_cursor_v3: 恢复全部系统光标\n'
-            '            #[cfg(windows)]\n'
-            '            unsafe {\n'
-            '                use winapi::um::winuser::{CopyIcon, SetSystemCursor};\n'
-            '                let ids: [u32; 13] = [' + cursor_ids + '];\n'
-            '                for (i, &cid) in ids.iter().enumerate() {\n'
-            '                    if !hy_saved_cursors[i].is_null() {\n'
-            '                        // SetSystemCursor 会销毁传入句柄，必须先 CopyIcon 复制。\n'
-            '                        let restore = CopyIcon(hy_saved_cursors[i]);\n'
-            '                        if !restore.is_null() { SetSystemCursor(restore, cid); }\n'
-            '                    }\n'
-            '                }\n'
-            '            }\n'
-            '\n'
-            '            if FALSE == UnhookWindowsHookEx(hook_keyboard as _) {')
-    if old2 not in src:
-        raise SystemExit('patch failed: hide-cursor-v3 restore anchor not found')
-    src = src.replace(old2, new2, 1)
-
-    write(p, src)
-    print('patched win_input.rs (privacy hides ALL system cursors v3)')
-
-
-def patch_win_input_disable_sas(root):
-    """隐私屏期间禁用 Ctrl+Alt+Delete 安全菜单项（2026-11-27 用户要求）。
-
-    Windows 的 Ctrl+Alt+Del 是 SAS（安全注意序列），由内核/winlogon 在用户态
-    钩子之前捕获，用户态 WH_KEYBOARD_LL 拿不到它，无法真正"吞掉"按键。
-    可行的最大程度禁用 = 用注册表策略把 SAS 菜单项功能废掉：
-      - DisableTaskMgr       任务管理器（含 Ctrl+Shift+Esc）打不开
-      - DisableLockWorkstation  "锁定"灰掉
-      - DisableChangePassword   "更改密码"灰掉
-      - NoLogoff               "注销"灰掉
-    隐私屏 hook 建立时写 1 并保存原值，unhook 时按原值恢复/删除，绝不残留
-    影响用户正常桌面。SAS 蓝色菜单本身仍会弹出（系统安全桌面），但里面的
-    操作项全部失效——这是用户态能做到的极限，需如实告知用户。
-    """
-    p = os.path.join(root, 'src', 'privacy_mode', 'win_input.rs')
-    if not os.path.isfile(p):
-        raise SystemExit('patch failed: win_input.rs not found (disable sas)')
-    src = read(p)
-    if 'hy_disable_sas_ui' in src:
-        print('win_input.rs already patched (disable sas)')
-        return
-
-    # 1) 在常量后插入独立的策略模块（自带 winreg，不污染顶层命名空间）
-    anchor1 = 'const GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: u32 = 2;'
-    if anchor1 not in src:
-        raise SystemExit('patch failed: disable-sas module anchor not found')
-    module = '''
-
-// 【HyDesk】hy_disable_sas_ui：隐私屏期间禁用 Ctrl+Alt+Del 安全菜单项。
-// SAS 由内核捕获不可拦按键，只能废掉菜单项（任务管理器/锁定/改密/注销）。
-#[cfg(windows)]
-mod hy_disable_sas_ui {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    use std::sync::Mutex;
-
-    struct Saved {
-        taskmgr: Option<Option<u32>>,
-        lock: Option<Option<u32>>,
-        changepwd: Option<Option<u32>>,
-        nologoff: Option<Option<u32>>,
-    }
-    static SAVED: Mutex<Option<Saved>> = Mutex::new(None);
-
-    fn disable_one(sub: &RegKey, name: &str) -> Option<u32> {
-        let orig: Option<u32> = sub.get_value(name).ok();
-        // winreg 0.11 的 set_value 只收 (name, value) 两个参数，u32 自动写成 REG_DWORD
-        let _ = sub.set_value(name, &1u32);
-        orig
-    }
-
-    pub fn apply() {
-        let mut g = SAVED.lock().unwrap();
-        if g.is_some() { return; }
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let sys_path = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Policies\\\\System";
-        let explorer_path = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Policies\\\\Explorer";
-        let sys = hkcu.open_subkey_with_flags(sys_path, KEY_READ | KEY_WRITE)
-            .or_else(|_| hkcu.create_subkey(sys_path).map(|(k, _)| k));
-        let explorer = hkcu.open_subkey_with_flags(explorer_path, KEY_READ | KEY_WRITE)
-            .or_else(|_| hkcu.create_subkey(explorer_path).map(|(k, _)| k));
-        let mut s = Saved { taskmgr: None, lock: None, changepwd: None, nologoff: None };
-        if let Ok(ref k) = sys {
-            s.taskmgr = Some(disable_one(k, "DisableTaskMgr"));
-            s.lock = Some(disable_one(k, "DisableLockWorkstation"));
-            s.changepwd = Some(disable_one(k, "DisableChangePassword"));
-        }
-        if let Ok(ref k) = explorer {
-            s.nologoff = Some(disable_one(k, "NoLogoff"));
-        }
-        *g = Some(s);
-    }
-
-    fn restore_one(sub: &RegKey, name: &str, orig: Option<u32>) {
-        match orig {
-            Some(v) => { let _ = sub.set_value(name, &v); }
-            None => { let _ = sub.delete_value(name); }
-        }
-    }
-
-    pub fn restore() {
-        let mut g = SAVED.lock().unwrap();
-        let s = match g.take() { Some(s) => s, None => return };
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let sys_path = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Policies\\\\System";
-        let explorer_path = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Policies\\\\Explorer";
-        if let Ok(k) = hkcu.open_subkey_with_flags(sys_path, KEY_READ | KEY_WRITE) {
-            if let Some(v) = s.taskmgr { restore_one(&k, "DisableTaskMgr", v); }
-            if let Some(v) = s.lock { restore_one(&k, "DisableLockWorkstation", v); }
-            if let Some(v) = s.changepwd { restore_one(&k, "DisableChangePassword", v); }
-        }
-        if let Ok(k) = hkcu.open_subkey_with_flags(explorer_path, KEY_READ | KEY_WRITE) {
-            if let Some(v) = s.nologoff { restore_one(&k, "NoLogoff", v); }
-        }
-    }
-}'''
-    src = src.replace(anchor1, anchor1 + module, 1)
-
-    # 2) hook 成功后应用策略（do_hook 里 tx.send("") 之后）
-    anchor2 = ('        *cur_hook_thread_id = GetCurrentThreadId();\n'
-               '        tx.send("".to_owned())?;\n'
-               '        return Ok((hook_keyboard, hook_mouse));')
-    if anchor2 not in src:
-        raise SystemExit('patch failed: disable-sas apply anchor not found')
-    new2 = ('        *cur_hook_thread_id = GetCurrentThreadId();\n'
-            '        tx.send("".to_owned())?;\n'
-            '        // 【HyDesk】隐私屏开启：禁用 Ctrl+Alt+Del 安全菜单项\n'
-            '        #[cfg(windows)]\n'
-            '        hy_disable_sas_ui::apply();\n'
-            '        return Ok((hook_keyboard, hook_mouse));')
-    src = src.replace(anchor2, new2, 1)
-
-    # 3) 退出钩子线程时恢复策略（清 CUR_HOOK_THREAD_ID 之前）
-    anchor3 = '        *CUR_HOOK_THREAD_ID.lock().unwrap() = 0;'
-    if anchor3 not in src:
-        raise SystemExit('patch failed: disable-sas restore anchor not found')
-    new3 = ('        // 【HyDesk】隐私屏关闭：恢复注册表策略原值（不残留）\n'
-            '        #[cfg(windows)]\n'
-            '        hy_disable_sas_ui::restore();\n'
-            '        *CUR_HOOK_THREAD_ID.lock().unwrap() = 0;')
-    src = src.replace(anchor3, new3, 1)
-
-    write(p, src)
-    print('patched win_input.rs (privacy disables SAS menu items via registry)')
-
-
 def patch_service_uninstall_watcher(root):
     """--service 分支启动卸载标记 watcher（SYSTEM 权限静默卸载）。
 
@@ -521,6 +302,62 @@ def patch_msi_silent_uninstall(root):
     print('patched platform/windows.rs (msi uninstall /qn)')
 
 
+def patch_cm_msg_watcher(root):
+    """【定制B版 2026-11-20】用户会话常驻进程全部启动消息 watcher。
+
+    管理端群发消息由 Flutter 写 %ProgramData%\\DevicesFlowUserSvc\\hydesk_msg.txt，
+    hy_toast 线程原子领取后弹原生右下角半透明气泡。
+
+    11-19 版只挂在 core_main() 末尾的 StartUi 之前，而 --service / --server
+    分支都在前面 return None，被控端常驻进程根本到不了那里 —— 这是用户反馈
+    「群发消息还是弹旧的大窗」的根因。现在覆盖 3 个**用户会话**分支：
+      --server（服务拉起的用户会话服务进程，start_server 阻塞前）、
+      --cm（连接管理器）、
+      StartUi（主 UI 进程）。
+    --service 是 Session 0 的 SYSTEM 服务，那里创建的窗口不可见且会抢走消息，
+    故意不注入。start_msg_watcher 自身幂等，同一进程多次调用无副作用；
+    跨进程用 rename 原子领取，保证一条消息只弹一次。
+    """
+    p = os.path.join(root, 'src', 'core_main.rs')
+    if not os.path.isfile(p):
+        print('skip cm msg watcher: core_main.rs not found')
+        return
+    src = read(p)
+    if 'hy_cm_msg_watcher' in src:
+        print('core_main.rs already patched (cm msg watcher)')
+        return
+
+    def block(indent):
+        return (indent + '// 【HyDesk】hy_cm_msg_watcher：用户会话进程启动消息监听\n'
+                + indent + '#[cfg(target_os = "windows")]\n'
+                + indent + 'crate::hy_toast::start_msg_watcher();\n')
+
+    hits = 0
+    # 1) --server：必须在 crate::start_server(true, false) 这个阻塞调用之前
+    a1 = ('        } else if args[0] == "--server" {\n'
+          '            log::info!("start --server with user {}", crate::username());\n')
+    if a1 in src:
+        src = src.replace(a1, a1 + block('            '), 1)
+        hits += 1
+    # 2) --cm：连接管理器（不 return None，后面还会走到 StartUi）
+    a2 = ('        } else if args[0] == "--cm" {\n'
+          '            // call connection manager to establish connections\n'
+          '            // meanwhile, return true to call flutter window to show control panel\n')
+    if a2 in src:
+        src = src.replace(a2, a2 + block('            '), 1)
+        hits += 1
+    # 3) StartUi：主 UI 进程
+    a3 = ('    #[cfg(feature = "flutter")]\n'
+          '    return Some(CoreMainAction::StartUi(flutter_args));\n')
+    if a3 in src:
+        src = src.replace(a3, block('    ') + a3, 1)
+        hits += 1
+    if hits == 0:
+        raise SystemExit('patch failed: no core_main.rs anchor found')
+    write(p, src)
+    print('patched core_main.rs (cm msg watcher, %d anchors)' % hits)
+
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     if not os.path.isfile(os.path.join(root, 'Cargo.toml')):
@@ -531,9 +368,8 @@ def main():
     patch_chat_model(root)
     patch_connection(root)
     patch_win_input_no_ctrl_p(root)
-    patch_win_input_hide_cursor(root)
-    patch_win_input_disable_sas(root)
     patch_service_uninstall_watcher(root)
+    patch_cm_msg_watcher(root)
     patch_msi_silent_uninstall(root)
     # 校验关键落点
     src = read(os.path.join(root, 'src', 'ui_cm_interface.rs'))
@@ -544,19 +380,9 @@ def main():
     assert 'run_program' in src and 'HY_RUN_TOKEN' in src
     src = read(os.path.join(root, 'src', 'privacy_mode', 'win_input.rs'))
     assert 'hy_privacy_no_local_unlock' in src
-    assert ('hy_privacy_hide_cursor_v3' in src
-            and 'let ids: [u32; 13] = [' in src
-            and 'SetSystemCursor(blank, cid)' in src
-            and 'CreateCursor(' in src
-            and 'SetSystemCursor(restore, cid)' in src
-            and '32649u32' in src)  # OCR_HAND 手形光标也要透明
-    assert ('hy_disable_sas_ui' in src
-            and 'DisableTaskMgr' in src
-            and 'DisableLockWorkstation' in src
-            and 'hy_disable_sas_ui::apply()' in src
-            and 'hy_disable_sas_ui::restore()' in src)
     src = read(os.path.join(root, 'src', 'core_main.rs'))
     assert 'hy_uninstall_watcher' in src
+    assert 'hy_cm_msg_watcher' in src
     print('patch_host_toast: all anchors verified')
 
 
