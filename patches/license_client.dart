@@ -1974,6 +1974,10 @@ const kPaidFeatures = <String>{
 
   'chat',
 
+  // 【HyDesk C款】远程修改 ID 服务器：单独收费门禁。
+
+  'idserver',
+
 };
 
 
