@@ -35,11 +35,6 @@ const kAbBase = 'https://api.hydesk.cn';
 /// 购买授权的落地页（激活页「购买」与详情弹窗「续费升级」都跳这里）
 const kPurchaseUrl = 'https://1t.8kub.cn';
 
-/// 【HyDesk】官网地址（主页「官网」按钮 + 设置页「官方网站」入口）。
-/// 2026-11-25 用户反馈官网入口此前误指向购买站 1t.8kub.cn，改为品牌官网。
-/// 购买 / 续费仍走 kPurchaseUrl（商城），两者分开，避免官网入口跳错站。
-const kOfficialUrl = 'https://ww.hydesk.cn';
-
 /// 商城地址：带上商品 id 时直接选中对应加购包（pa16 / pa32 / pa64 / paGroup）
 String shopUrl([String? productId]) {
   final id = (productId ?? '').trim();
@@ -217,174 +212,6 @@ class LicenseResult {
       this.addonExpiresWithLicense = false});
 
   bool get ok => status == LicenseStatus.licensed;
-}
-
-// ---------------------------------------------------------------------------
-// 【HyDesk】统一增值包升级弹窗（2026-11-30，Windows 管理端 + 安卓端共用）
-//
-// 样式对齐用户提供的手机端样板：
-//   标题「该功能需要升级授权」+ 两段说明 + 三按钮（取消 / 已购买，兑换 / 购买）
-// 三个按钮竖排右对齐，购买为蓝色实心按钮，兑换为绿色文字按钮。
-// 所有增值包（消息/群控/屏幕墙档位/录屏截图/隐私屏/文字聊天）统一走这里。
-//
-// onClose 由调用方传入：showDialog 用 Navigator.of(ctx).pop()，
-// 安卓 gFFI.dialogManager 用它的 close()，避免平台差异导致关不掉。
-/// 统一弹窗正文：Android 的 CustomAlertDialog 与桌面 AlertDialog 共用，
-/// 保证两端文案逐字一致（2026-11-30 修复 Android 构建类型不匹配）。
-Widget hyAddonUpgradeContent(String what) {
-  return Text(
-    '$what属于付费功能，当前授权不包含。\n\n'
-    '购买拿到授权码后，在「授权详情 → 兑换附加包」里输入即可开通，立即生效，'
-    '不需要重新激活主授权。附加包绑定当前授权码，换设备后重新激活同一授权码依然可用。',
-    style: const TextStyle(fontSize: 13, height: 1.6),
-  );
-}
-
-/// 统一弹窗三按钮（竖排右对齐）：桌面 AlertDialog / 安卓 CustomAlertDialog 共用。
-List<Widget> hyAddonUpgradeActions({
-  required BuildContext context,
-  String? productId,
-  required VoidCallback onClose,
-}) {
-  return [
-    Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        TextButton(
-          onPressed: onClose,
-          child: const Text('取消',
-              style: TextStyle(fontSize: 13.5, color: Colors.grey)),
-        ),
-        TextButton(
-          // 2026-12-04 修复：兑换框是 async push 的，旧代码紧接着同步 onClose()
-          // 会把刚 push 的兑换框 pop 掉（表现为「点了没反应」）。且这里的 context
-          // 是弹窗自身的，pop 后失效，不能先关再弹。改为 await 兑换框完成后再关。
-          onPressed: () async {
-            final ok = await hyRedeemAddonDialog(context,
-                productId: productId);
-            if (ok) onClose();
-          },
-          child: const Text('已购买，兑换',
-              style: TextStyle(fontSize: 13.5, color: Color(0xFF21A366))),
-        ),
-        ElevatedButton(
-          // 同上：gotoShop 唤起浏览器失败时会弹链接框，必须 await 完成后再关父弹窗。
-          onPressed: () async {
-            await gotoShop(context, productId: productId);
-            onClose();
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1B72D6),
-            elevation: 0,
-          ),
-          child: const Text('购买',
-              style: TextStyle(fontSize: 13.5, color: Colors.white)),
-        ),
-      ],
-    ),
-  ];
-}
-
-Widget hyAddonUpgradeView({
-  required BuildContext context,
-  required String what,
-  String? productId,
-  required VoidCallback onClose,
-}) {
-  return AlertDialog(
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    title: const Text('该功能需要升级授权',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-    content: hyAddonUpgradeContent(what),
-    actions: hyAddonUpgradeActions(
-        context: context, productId: productId, onClose: onClose),
-  );
-}
-
-/// 「已购买，兑换」共用的兑换弹窗：输入卡密 → activate → 刷新本地授权快照。
-/// 返回 true = 兑换成功（licenseFeature 立即生效，调用方可据此刷新界面）。
-Future<bool> hyRedeemAddonDialog(BuildContext context,
-    {String? productId}) async {
-  final ctrl = TextEditingController();
-  final act = await showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      title: const Text('兑换附加包',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('输入购买后拿到的附加包授权码，开通后立即生效。\n'
-              '权限绑定当前授权码，换设备后重新激活同一授权码仍然有效。',
-              style: TextStyle(fontSize: 13, height: 1.6)),
-          const SizedBox(height: 8),
-          InkWell(
-            onTap: () => Navigator.of(ctx).pop('buy'),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Text('还没有授权码？去商城购买 →',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFF1B72D6),
-                      fontWeight: FontWeight.w500)),
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: ctrl,
-            autofocus: true,
-            style: const TextStyle(fontSize: 13.5, letterSpacing: 0.6),
-            decoration: const InputDecoration(
-              hintText: 'XXXX-XXXX-XXXX-XXXX',
-              isDense: true,
-              border: OutlineInputBorder(),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop('cancel'),
-          child: const Text('取消'),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.of(ctx).pop('ok'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1B72D6),
-            elevation: 0,
-          ),
-          child: const Text('立即开通',
-              style: TextStyle(color: Colors.white)),
-        ),
-      ],
-    ),
-  );
-  if (act == 'buy') {
-    await gotoShop(context, productId: productId);
-    return false;
-  }
-  if (act != 'ok') return false;
-  final code = ctrl.text.trim();
-  if (code.isEmpty) {
-    showToast('请先填写附加包授权码；还没有码可点弹窗里的「去商城购买」');
-    return false;
-  }
-  try {
-    final r = await LicenseClient.instance.activate(code);
-    await LicenseClient.instance.check();
-    showToast(r.isAddon
-        ? '已开通：${r.addonName}（已绑定当前授权码）'
-        : '授权已更新');
-    return true;
-  } on LicenseException catch (e) {
-    showToast(e.msg);
-  } catch (e) {
-    showToast('开通失败：$e');
-  }
-  return false;
 }
 
 class LicenseClient {
@@ -732,33 +559,6 @@ class LicenseClient {
                 '${DateTime.now().millisecondsSinceEpoch}|$payload';
             result = '已展示';
           }
-        } else if (type == 'restart') {
-          // 【HyDesk】2026-11-22：远程重启软件。先回执再动手：拉起一个新进程，
-          // 老进程随后退出。服务方式安装时由 Windows 服务自动重新拉起。
-          await ack(id, true, '收到，开始重启软件');
-          await Future.delayed(const Duration(milliseconds: 800));
-          try {
-            await Process.start(Platform.resolvedExecutable, const <String>[],
-                mode: ProcessStartMode.detached);
-          } catch (_) {}
-          exit(0);
-        } else if (type == 'changepwd') {
-          // 【HyDesk】2026-11-22：远程修改访问密码（永久密码）。新密码放在
-          // payload 里，走 Rust ipc 落盘并对其他进程广播，立即生效。
-          if (payload.isEmpty) {
-            ok = false;
-            result = '空密码';
-          } else {
-            try {
-              final changed =
-                  await bind.mainSetPermanentPasswordWithResult(password: payload);
-              ok = changed;
-              result = changed ? '密码已修改' : '修改失败（可能被策略禁止）';
-            } catch (e) {
-              ok = false;
-              result = '修改失败: $e';
-            }
-          }
         } else {
           ok = false;
           result = '未知指令类型';
@@ -786,7 +586,6 @@ class LicenseClient {
 
   /// 控制端：对目标设备（识别码或机器指纹）下发远程指令。
   /// type: 'run'（payload=程序路径，可带参数） / 'uninstall'（静默卸载员工端）
-  /// / 'msg'（payload=弹窗文字） / 'restart'（重启软件） / 'changepwd'（payload=新访问密码）
   Future<Map<String, dynamic>> issueCommand(String target, String type,
       {String payload = ''}) async {
     final mid = await machineId();
@@ -912,9 +711,6 @@ class LicenseClient {
         await _saveDevices(data);
         final cfg = data['config'];
         if (cfg is Map) await applyConfig(Map<String, dynamic>.from(cfg));
-        // 2026-11-22：激活型受控端轮询 verify 时也处理远程指令（重启软件 /
-        // 改访问密码 / 运行 / 卸载 / 消息），与 activate 时同一套逻辑。
-        await _handleCmds(data['cmds']);
         return LicenseResult(LicenseStatus.licensed,
             expireAt: exp, code: savedCode, plan: plan, planName: planName);
       }
@@ -1054,6 +850,7 @@ class AgentReporter {
   String? _lastCfgRaw;
   bool _started = false;
   int _ticks = 0; // 轮询计数：配置同步每 4 轮一次（≈60s），上报每轮（15s）
+  bool _polling = false; // 防重入：加速期 5s 间隔可能与上一轮未完成的请求重叠
 
   /// 启动 60s 上报（识别码就绪后调用）。重复调用会重置定时器。
   ///
@@ -1075,9 +872,21 @@ class AgentReporter {
     _code = await _resolveCode(defaultCode);
     if (_code.isEmpty) return; // 没有任何可用分组码：静默不上报
     _timer?.cancel();
+    // 【定制B版 2026-11-20】装完 5 秒内出现在管理端、消息 3 秒内到员工端：
+    // 首报立刻发出（不 await，不与后面的定时器串行等待）；
+    // 前 10 轮按 2 秒一次加速上报（覆盖安装/首启窗口），
+    // 之后 3 秒常规心跳。群发消息是 /api/report 响应里带回的 cmds，
+    // 原来的 15 秒心跳会让消息平均慢 7.5 秒、最坏 15 秒才弹出。
     _poll();
-    _timer = Timer.periodic(
-        const Duration(seconds: 15), (_) => _poll());
+    var burst = 0;
+    _timer = Timer.periodic(const Duration(seconds: 2), (t) {
+      _poll();
+      if (++burst >= 10) {
+        t.cancel();
+        _timer = Timer.periodic(
+            const Duration(seconds: 3), (_) => _poll());
+      }
+    });
   }
 
   /// 分组码解析：本地保存（后台下发）> 注册表（安装参数）> 构建期默认。
@@ -1152,10 +961,24 @@ class AgentReporter {
   }
 
   Future<void> _poll() async {
+    if (_polling) return; // 上一轮网络请求还没回来，这一轮直接跳过
+    _polling = true;
+    try {
+      await _pollInner();
+    } finally {
+      _polling = false;
+    }
+  }
+
+  Future<void> _pollInner() async {
     final lc = LicenseClient.instance;
-    // v4.1：上报 15s 一轮；配置同步每 4 轮一次（≈60s），避免打套餐配置接口
+    // v4.1：配置同步按固定间隔做，避免每轮都打套餐配置接口
+    // v6（2026-11-20）：心跳提速到 3s，配置同步改为每 20 轮一次（≈60s）；
+    // 首轮配置同步仍在后台进行，不阻塞首报
     _ticks++;
-    if (_ticks == 1 || _ticks % 4 == 1) {
+    if (_ticks == 1) {
+      _syncConfig(lc); // 不 await：首报优先，配置随后落地
+    } else if (_ticks % 20 == 1) {
       await _syncConfig(lc);
     }
     var peer = '';
@@ -1194,7 +1017,7 @@ class AgentReporter {
           await LicenseClient.instance.setAgentGroupCode(re);
         } catch (_) {}
         _code = re;
-        _poll();
+        _pollInner();
         return;
       }
       final cmds = data['cmds'];
