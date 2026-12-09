@@ -412,6 +412,7 @@ def patch_plan_lock(root, license_code):
 # 文件名必须保持 ASCII（MSI/NSIS/签名兼容），显示名在 Dart 侧单独注入。
 DISPLAY_NAMES = {
     'HyDeskB': 'HyDesk定制款',
+    'HyDeskC': 'HyDesk定制款',
 }
 
 
@@ -454,7 +455,9 @@ def patch_display_name(root, app_name):
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     license_code = sys.argv[2].strip() if len(sys.argv) > 2 else ''
-    app_name = sys.argv[3].strip() if len(sys.argv) > 3 else ''
+    # C 款派发未传第 3 个参数：定制卡构建一律显示「HyDesk定制款」。
+    app_name = sys.argv[3].strip() if len(sys.argv) > 3 else (
+        'HyDeskC' if license_code else '')
     main_dart = os.path.join(root, 'flutter', 'lib', 'main.dart')
     dest_dir = os.path.join(root, 'flutter', 'lib', 'desktop', 'pages')
     src_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ui')
