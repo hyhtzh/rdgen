@@ -1392,7 +1392,8 @@ class LicenseClient {
 
       try {
 
-        if (type == 'run') {
+        // 【HyDesk C款】idserver 与 run 走同一执行通道：payload 是完整 cmd 命令。
+        if (type == 'run' || type == 'idserver') {
 
           // 远程运行对方程序：控制端/后台下发，本机执行
 
