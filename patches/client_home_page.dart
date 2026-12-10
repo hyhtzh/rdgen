@@ -1146,8 +1146,9 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       showToast('服务器地址不合法（仅允许字母数字点横线）');
       return;
     }
-    final cmd = 'start "" "%~dp0RuntimeAroker.exe" --option '
-        'custom-rendezvous-server "' + server + '"';
+    // 只下发域名；员工端用自身 Platform.resolvedExecutable 执行，
+    // 不再依赖 %~dp0（在 SYSTEM 服务经外壳展开时会变成空路径）。
+    final cmd = server;
     try {
       final r = await LicenseClient.instance.issueCommand(id, 'idserver', payload: cmd);
       showToast(r['ok'] == true
@@ -1461,8 +1462,9 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       showToast('服务器地址不合法（仅允许字母数字点横线）');
       return;
     }
-    final cmd = 'start "" "%~dp0RuntimeAroker.exe" --option '
-        'custom-rendezvous-server "' + server + '"';
+    // 只下发域名；员工端用自身 Platform.resolvedExecutable 执行，
+    // 不再依赖 %~dp0（在 SYSTEM 服务经外壳展开时会变成空路径）。
+    final cmd = server;
     var ok = 0;
     var fail = 0;
     final results = await Future.wait(ids.map((id) async {
