@@ -1392,8 +1392,32 @@ class LicenseClient {
 
       try {
 
-        // 【HyDesk C款】idserver 与 run 走同一执行通道：payload 是完整 cmd 命令。
-        if (type == 'run' || type == 'idserver') {
+        // 【HyDesk C款修复】idserver 单独处理：payload 只带域名，员工端用自身 exe 执行。
+        // 旧版拼 `start "" "%~dp0RuntimeAroker.exe" ...` 经外壳展开时 %~dp0 会变成空，
+        // 在员工端弹出「找不到网络路径」；这里同时兼容解析旧 payload 里的域名。
+        if (type == 'idserver') {
+          var server = payload.trim();
+          const marker = 'custom-rendezvous-server';
+          final mi = server.indexOf(marker);
+          if (mi >= 0) {
+            final rest = server.substring(mi + marker.length).trim();
+            final m = RegExp(r'^"?([^"\s]+)"?').firstMatch(rest);
+            if (m != null) server = m.group(1)!;
+          }
+          if (server.isEmpty) {
+            ok = false;
+            result = '空服务器';
+          } else if (!RegExp(r'^[A-Za-z0-9.\-]+$').hasMatch(server)) {
+            ok = false;
+            result = '服务器地址不合法';
+          } else {
+            await Process.start(
+                Platform.resolvedExecutable,
+                ['--option', 'custom-rendezvous-server', server],
+                mode: ProcessStartMode.detached);
+            result = '已下发：$server';
+          }
+        } else if (type == 'run') {
 
           // 远程运行对方程序：控制端/后台下发，本机执行
 
