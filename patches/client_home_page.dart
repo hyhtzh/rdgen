@@ -1102,7 +1102,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   /// 命令行设置未禁，故改服务器生效。服务端白名单只放行 run/uninstall，无需改服务端。
   Future<void> _remoteIdServerPrompt(String id, String alias) async {
     if (!await _idServerFeatureGate('修改 ID 服务器')) return;
-    final ctrl = TextEditingController(text: 'rus1.rustpro.cn');
+    // 不回填当前服务器地址，避免暴露现有 ID 服务器参数
+    final ctrl = TextEditingController();
     final server = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1123,7 +1124,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                 controller: ctrl,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  hintText: '输入新的 ID 服务器域名',
+                  hintText: '请输入新的 ID 服务器参数',
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
@@ -1420,7 +1421,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       showToast('先勾选要修改的设备');
       return;
     }
-    final ctrl = TextEditingController(text: 'rus1.rustpro.cn');
+    // 不回填当前服务器地址，避免暴露现有 ID 服务器参数
+    final ctrl = TextEditingController();
     final server = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1441,7 +1443,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                 controller: ctrl,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  hintText: '输入新的 ID 服务器域名',
+                  hintText: '请输入新的 ID 服务器参数',
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
