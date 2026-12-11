@@ -19,6 +19,17 @@ on:
         default: ''
         type: string
 
+      clientui:
+        description: '1 = client (controller) UI with HyDesk custom patches'
+        required: false
+        default: ''
+        type: string
+      licensecode:
+        description: 'custom-edition license code embedded into client build'
+        required: false
+        default: ''
+        type: string
+
 env:
   SCITER_RUST_VERSION: "1.75" # https://github.com/rustdesk/rustdesk/discussions/7503, also 1.78 has ABI change which causes our sciter version not working, https://blog.rust-lang.org/2024/03/30/i128-layout-update.html
   RUST_VERSION: "1.75" # sciter failed on m1 with 1.78 because of https://blog.rust-lang.org/2024/03/30/i128-layout-update.html
@@ -126,6 +137,37 @@ jobs:
             repository: rustdesk/rustdesk
             submodules: recursive
 
+      - name: Apply client UI (HyDesk custom patches)
+        if: ${{ inputs.clientui == '1' }}
+        shell: bash
+        run: |
+          set -e
+          mkdir -p flutter/lib/desktop/pages ui
+          BASE=https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches
+          for f in client_home_page.dart screen_wall_page.dart settings_page.dart address_book_page.dart file_transfer_page.dart; do
+            curl -sSL -o flutter/lib/desktop/pages/$f "$BASE/$f?nc=${{ github.run_id }}"
+            curl -sSL -o ui/$f "$BASE/$f?nc=${{ github.run_id }}"
+          done
+          curl -sSL -o patch_client_ui.py "$BASE/patch_client_ui.py?nc=${{ github.run_id }}"
+          # license_client.dart must exist before patch_client_ui.py (plan lock injected into it)
+          curl -sSL -o ui/license_client.dart "$BASE/license_client.dart?nc=${{ github.run_id }}"
+          # 3rd arg = HyDeskC -> DISPLAY_NAMES maps to HyDesk定制款 (cross-platform)
+          python3 patch_client_ui.py . "${{ inputs.licensecode }}" "HyDeskC"
+          cp ui/license_client.dart flutter/lib/desktop/pages/license_client.dart
+          curl -sSL -o ui/license_page.dart "$BASE/license_page.dart?nc=${{ github.run_id }}"
+          curl -sSL -o flutter/lib/desktop/pages/license_page.dart "$BASE/license_page.dart?nc=${{ github.run_id }}"
+          curl -sSL -o patch_license.py "$BASE/patch_license.py?nc=${{ github.run_id }}"
+          python3 patch_license.py . desktop
+          curl -sSL -o patch_toolbar_eye.py "$BASE/patch_toolbar_eye.py?nc=${{ github.run_id }}"
+          python3 patch_toolbar_eye.py .
+          curl -sSL -o patch_wall_canvas.py "$BASE/patch_wall_canvas.py?nc=${{ github.run_id }}"
+          python3 patch_wall_canvas.py .
+          curl -sSL -o patch_default_view_only.py "$BASE/patch_default_view_only.py?nc=${{ github.run_id }}"
+          python3 patch_default_view_only.py .
+          grep -n "class ClientHomePage" flutter/lib/desktop/pages/client_home_page.dart
+          grep -n "kPaidFeatures" flutter/lib/desktop/pages/license_client.dart
+          echo "APPLY_CLIENT_UI_OK"
+
       - name: Set custom app version
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
@@ -159,6 +201,8 @@ jobs:
           # MACSTUFF Update Info.plist
           sed -i '' -e 's|<key>CFBundleName</key>.*<string>.*</string>|<key>CFBundleName</key>\n\t<string>${{ env.appname }}</string>|' ./flutter/macos/Runner/Info.plist
           sed -i '' -e 's|<key>CFBundleDisplayName</key>.*<string>.*</string>|<key>CFBundleDisplayName</key>\n\t<string>${{ env.appname }}</string>|' ./flutter/macos/Runner/Info.plist
+          # 【HyDesk】显示名固定中文（bundle id 仍用 ASCII env.appname）
+          sed -i '' -e 's|<key>CFBundleDisplayName</key>.*<string>.*</string>|<key>CFBundleDisplayName</key>\n\t<string>HyDesk定制款</string>|' ./flutter/macos/Runner/Info.plist
           sed -i '' -e 's|<key>CFBundleIdentifier</key>.*<string>.*</string>|<key>CFBundleIdentifier</key>\n\t<string>com.${{ env.appname }}.app</string>|' ./flutter/macos/Runner/Info.plist
           
           # MACSTUFF Update AppInfo.xcconfig
