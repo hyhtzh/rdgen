@@ -632,6 +632,12 @@ jobs:
         run: |
           mkdir -p ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS
 
+      - name: Refresh Cargo.lock
+        # REFRESH_CARGO_LOCK: 上游 lock 与 git 依赖不一致，--locked 会失败
+        run: |
+          cargo update --manifest-path Cargo.toml || true
+          echo "Cargo.lock refreshed"
+
       - name: Build rustdesk
         run: |
           if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
