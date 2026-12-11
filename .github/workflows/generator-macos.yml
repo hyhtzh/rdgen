@@ -364,6 +364,8 @@ jobs:
           fi
 
       - name: Install NASM
+        # SKIP_NASM_ON_ARM64: nasm 仅用于 x86 汇编；arm64 不需要且 nasm.us 下载常失败
+        if: ${{ matrix.job.arch != 'aarch64' }}
         run: |
           # Install NASM 2.16.x from official release.
           # Do NOT use `brew install nasm` which installs NASM 3.x.
