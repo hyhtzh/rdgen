@@ -72,6 +72,7 @@ jobs:
     needs: [generate-bridge, setup]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         job:
           - {
@@ -190,6 +191,10 @@ jobs:
 
       - name: Install imagemagick and potrace and nasm and and
         shell: bash
+        timeout-minutes: 25
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_ANALYTICS: 1
         run: |
           brew install imagemagick potrace nasm cmake gcc wget ninja
           echo "$(brew --prefix imagemagick)/bin" >> $GITHUB_PATH
@@ -336,6 +341,9 @@ jobs:
             # sed -i '/intl:/a \ \ archive: ^3.6.1' ./flutter/pubspec.yaml
           
       - name: Install build runtime
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
           brew install llvm create-dmg
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
@@ -647,6 +655,9 @@ jobs:
           popd
 
       - name: Install build runtime
+        timeout-minutes: 25
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
           brew install llvm create-dmg nasm cmake gcc wget ninja
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
