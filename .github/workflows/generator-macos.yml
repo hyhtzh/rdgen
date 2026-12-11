@@ -633,10 +633,9 @@ jobs:
           mkdir -p ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS
 
       - name: Refresh Cargo.lock
-        # TRAYICON_FIX: 上游 master tray-icon git 源已升 0.28，与 0.21.3 冲突
-        # 改用 crates.io 版本 + 全量刷新 lock，让后续 cargo build --locked 通过
+        # TRAYICON_B64: base64 python 补丁替换 tray-icon git 依赖（BSD sed 不兼容）
         run: |
-          sed -i 's|tray-icon = { git = "https://github.com/tauri-apps/tray-icon", version = "0.21.3" }|tray-icon = "0.21.3"|' Cargo.toml
+          echo 'aW1wb3J0IGlvCnAgPSAnQ2FyZ28udG9tbCcKcyA9IGlvLm9wZW4ocCwgZW5jb2Rpbmc9J3V0Zi04JykucmVhZCgpCm9sZCA9ICd0cmF5LWljb24gPSB7IGdpdCA9ICJodHRwczovL2dpdGh1Yi5jb20vdGF1cmktYXBwcy90cmF5LWljb24iLCB2ZXJzaW9uID0gIjAuMjEuMyIgfScKbmV3ID0gJ3RyYXktaWNvbiA9ICIwLjIxLjMiJwpwcmludCgnRk9VTkQnLCBvbGQgaW4gcykKcyA9IHMucmVwbGFjZShvbGQsIG5ldykKaW8ub3BlbihwLCAndycsIGVuY29kaW5nPSd1dGYtOCcpLndyaXRlKHMpCg==' | base64 -d | python3 -
           grep 'tray-icon' Cargo.toml
           cargo update
           echo "Cargo.lock refreshed"
