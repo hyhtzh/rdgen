@@ -195,8 +195,17 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_ANALYTICS: 1
+          HOMEBREW_NO_INSTALL_FROM_API: 1
         run: |
-          brew install imagemagick potrace nasm cmake gcc wget ninja
+          # HOMEBREW_SKIP_INSTALLED: runner 已预装多数工具，缺失才装，避免卡死
+          for t in imagemagick potrace nasm cmake gcc wget ninja; do
+            if ! brew list "$t" >/dev/null 2>&1; then
+              echo "installing missing: $t"
+              brew install "$t"
+            else
+              echo "already installed: $t"
+            fi
+          done
           echo "$(brew --prefix imagemagick)/bin" >> $GITHUB_PATH
 
       - name: Update macOS Info.plist and settings
@@ -344,8 +353,16 @@ jobs:
         timeout-minutes: 20
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_FROM_API: 1
         run: |
-          brew install llvm create-dmg
+          for t in llvm create-dmg; do
+            if ! brew list "$t" >/dev/null 2>&1; then
+              echo "installing missing: $t"
+              brew install "$t"
+            else
+              echo "already installed: $t"
+            fi
+          done
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
@@ -658,8 +675,16 @@ jobs:
         timeout-minutes: 25
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_FROM_API: 1
         run: |
-          brew install llvm create-dmg nasm cmake gcc wget ninja
+          for t in llvm create-dmg nasm cmake gcc wget ninja; do
+            if ! brew list "$t" >/dev/null 2>&1; then
+              echo "installing missing: $t"
+              brew install "$t"
+            else
+              echo "already installed: $t"
+            fi
+          done
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
