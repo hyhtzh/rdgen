@@ -276,8 +276,16 @@ jobs:
           # 改为 build ios 后手动把未签名 .app 打成标准 IPA（Payload/ 结构），
           # 由 AltStore / Sideloadly 安装时自签。
           flutter build ios --release --no-codesign
-          APP=$(find build/ios/archive -path '*/Products/Applications/*.app' -type d | head -n1)
-          [ -n "$APP" ] || { echo "unsigned .app not found in xcarchive"; exit 1; }
+          # Flutter 3.24 --no-codesign 的 build ios 直接产出 build/ios/iphoneos/Runner.app；
+          # 若将来版本改为出 archive，再回退到 xcarchive 内查找。
+          APP=""
+          if [ -d build/ios/iphoneos/Runner.app ]; then
+            APP=build/ios/iphoneos/Runner.app
+          fi
+          if [ -z "$APP" ]; then
+            APP=$(find build/ios/archive -path '*/Products/Applications/*.app' -type d 2>/dev/null | head -n1)
+          fi
+          [ -n "$APP" ] || { echo "unsigned .app not found (iphoneos/archive)"; exit 1; }
           echo "APP=$APP"
           rm -rf build/ios/ipa/Payload build/ios/ipa/*.ipa
           mkdir -p build/ios/ipa/Payload
