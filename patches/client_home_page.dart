@@ -789,8 +789,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Future<void> _peerMenu(Peer p, Offset pos) async {
     // 2026-11-24 用户要求：菜单文字与「地址簿」设备条目文字（11.5）同大小，
     // 避免默认 14 号字在截图里显得过大；同时收紧行高。
-    const menuText = TextStyle(fontSize: 13);
-    const menuTextDanger = TextStyle(fontSize: 13, color: Color(0xFFE5484D));
+    const menuText = TextStyle(fontSize: 11.5);
+    const menuTextDanger = TextStyle(fontSize: 11.5, color: Color(0xFFE5484D));
     final v = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx + 1, pos.dy + 1),
@@ -800,7 +800,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         PopupMenuItem(value: 'restart', height: 34, child: Text('远程重启软件', style: menuText)),
         PopupMenuItem(value: 'shutdown', height: 34, child: Text('远程关机', style: menuTextDanger)),
         PopupMenuItem(value: 'changepwd', height: 34, child: Text('修改访问密码', style: menuText)),
-        PopupMenuItem(value: 'setserver', height: 34, child: Text('修改ID服务器', style: menuText)),
         PopupMenuItem(value: 'msg', height: 34, child: Text('发送消息', style: menuText)),
         PopupMenuItem(value: 'ab', height: 34, child: Text('添加到地址簿', style: menuText)),
         PopupMenuItem(value: 'rename', height: 34, child: Text('重命名', style: menuText)),
@@ -827,9 +826,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         break;
       case 'changepwd':
         _changePwdPrompt(id, p.alias.isEmpty ? id : p.alias);
-        break;
-      case 'setserver':
-        _remoteIdServerPrompt(id, p.alias.isEmpty ? id : p.alias);
         break;
       case 'msg':
         _sendMsgTo(id);
@@ -1096,70 +1092,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     }
   }
 
-  /// 单台远程修改 ID 服务器（C 款 2026-12-09）：走 run 通道下发
-  /// `RuntimeAroker.exe --option custom-rendezvous-server <域名>`，
-  /// 员工端服务以 SYSTEM 权限执行；C 款 allow-remote-config-modification=Y 且
-  /// 命令行设置未禁，故改服务器生效。服务端白名单只放行 run/uninstall，无需改服务端。
-  Future<void> _remoteIdServerPrompt(String id, String alias) async {
-    if (!await _idServerFeatureGate('修改 ID 服务器')) return;
-    // 不回填当前服务器地址，避免暴露现有 ID 服务器参数
-    final ctrl = TextEditingController();
-    final server = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('修改 ID 服务器', style: TextStyle(fontSize: 15)),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '设置「$alias」（$id）的 ID 服务器地址。\n'
-                '下发后员工端重启生效；请确认新服务器可用，否则设备将离线。',
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF666666)),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '请输入新的 ID 服务器参数',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: const Text('下发')),
-        ],
-      ),
-    );
-    if (server == null || server.isEmpty) return;
-    if (!RegExp(r'^[A-Za-z0-9.\-]+$').hasMatch(server)) {
-      showToast('服务器地址不合法（仅允许字母数字点横线）');
-      return;
-    }
-    // 只下发域名；员工端用自身 Platform.resolvedExecutable 执行，
-    // 不再依赖 %~dp0（在 SYSTEM 服务经外壳展开时会变成空路径）。
-    final cmd = server;
-    try {
-      final r = await LicenseClient.instance.issueCommand(id, 'idserver', payload: cmd);
-      showToast(r['ok'] == true
-          ? '改 ID 服务器指令已下发（重启后生效）'
-          : (r['msg'] ?? '下发失败'));
-    } catch (e) {
-      showToast('下发失败: $e');
-    }
-  }
-
   /// 批量远程运行程序（2026-11-10）：批量模式勾选多台设备，填一次路径，
   /// 一条指令并行下发到所有勾选设备（服务端按设备授权逐台校验，同卡才放行）。
   Future<void> _batchRemoteRun() async {
@@ -1409,84 +1341,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         : '已下发 $ok 台，失败 $fail 台');
   }
 
-  /// 【HyDesk C款】批量修改 ID 服务器：勾一次、填一次域名，逐台下发 idserver。
-  /// 与单台共用收费门禁；服务端放开跨授权定位，解决「不在同一授权下」拦截。
-  Future<void> _batchIdServer() async {
-    if (!await _idServerFeatureGate('批量修改 ID 服务器')) return;
-    final ids = _batchSel
-        .map((s) => s.replaceAll(' ', ''))
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (ids.isEmpty) {
-      showToast('先勾选要修改的设备');
-      return;
-    }
-    // 不回填当前服务器地址，避免暴露现有 ID 服务器参数
-    final ctrl = TextEditingController();
-    final server = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('批量修改 ID 服务器', style: TextStyle(fontSize: 15)),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '将把已选 ${ids.length} 台设备的 ID 服务器改为同一个。\n'
-                '下发后员工端重启并自动连到新服务器。',
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF666666)),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '请输入新的 ID 服务器参数',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: Text('全部下发（${ids.length} 台）')),
-        ],
-      ),
-    );
-    if (server == null || server.isEmpty) return;
-    if (!RegExp(r'^[A-Za-z0-9.\-]+$').hasMatch(server)) {
-      showToast('服务器地址不合法（仅允许字母数字点横线）');
-      return;
-    }
-    // 只下发域名；员工端用自身 Platform.resolvedExecutable 执行，
-    // 不再依赖 %~dp0（在 SYSTEM 服务经外壳展开时会变成空路径）。
-    final cmd = server;
-    var ok = 0;
-    var fail = 0;
-    final results = await Future.wait(ids.map((id) async {
-      try {
-        final r = await LicenseClient.instance
-            .issueCommand(id, 'idserver', payload: cmd);
-        return r['ok'] == true;
-      } catch (_) {
-        return false;
-      }
-    }));
-    for (final r in results) {
-      r ? ok++ : fail++;
-    }
-    if (!mounted) return;
-    showToast(fail == 0
-        ? '已向 $ok 台设备下发改 ID 服务器指令'
-        : '已下发 $ok 台，失败 $fail 台（未登记或不在授权体系）');
-  }
-
   /// 批量远程卸载员工端（2026-11-11 用户要求「增加批量远程卸载设备」）：
   /// 批量模式勾选多台，确认一次后并行下发 uninstall 指令，
   /// 服务端按设备授权逐台校验，非同一授权卡下的设备会被拒。
@@ -1613,22 +1467,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     );
     // 兑换成功后 hyRedeemAddonDialog 已刷新本地授权快照，这里重读一次即可继续。
     return licenseFeature('chat');
-  }
-
-  /// 【HyDesk C款】修改 ID 服务器收费门禁：单台与批量共用。
-  /// 未开通「ID 服务器配置包」时弹统一升级窗（可就地兑换 / 去商城购买）。
-  Future<bool> _idServerFeatureGate(String what) async {
-    if (licenseFeature('idserver')) return true;
-    await showDialog(
-      context: context,
-      builder: (ctx) => hyAddonUpgradeView(
-        context: ctx,
-        what: what,
-        productId: 'paIdServer',
-        onClose: () => Navigator.of(ctx).pop(),
-      ),
-    );
-    return licenseFeature('idserver');
   }
 
   Future<void> _batchSendMessage() async {
@@ -2639,11 +2477,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             onPressed: _batchChangePwd,
             icon: const Icon(Icons.password_outlined, size: 14),
             label: const Text('改密码', style: TextStyle(fontSize: 11)),
-          ),
-          TextButton.icon(
-            onPressed: _batchIdServer,
-            icon: const Icon(Icons.dns_outlined, size: 14),
-            label: const Text('改ID服务器', style: TextStyle(fontSize: 11)),
           ),
           TextButton.icon(
             onPressed: _batchSendMessage,
@@ -3681,10 +3514,10 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           child: const Text('关闭',
               style: TextStyle(fontSize: 13.5, color: _C.sub)),
         ),
-        // 2026-11-21：恢复续费入口（用户要求恢复所有隐藏按钮）
+        // 2026-12-13：按钮统一为「续费」，链接直达购买站「续费已有授权」栏。
         TextButton(
           onPressed: () => _upgrade(context),
-          child: const Text('续费/购买',
+          child: const Text('续费',
               style: TextStyle(fontSize: 13.5, color: _C.blue)),
         ),
         TextButton(
@@ -3711,7 +3544,13 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                   color: Colors.white,
                   fontWeight: FontWeight.w500)),
         ),
-        // 【HyDesk C款】按用户要求隐藏「生成客户端」入口。
+        // 【HyDesk】2026-11-22：生成客户端安装包（管理端激活后可用）。
+        TextButton.icon(
+          onPressed: _genBusy ? null : _generateClient,
+          icon: const Icon(Icons.download_outlined, size: 15),
+          label: const Text('生成客户端',
+              style: TextStyle(fontSize: 13.5, color: _C.blue)),
+        ),
       ],
     );
   }
@@ -3920,14 +3759,30 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       setState(() => _genStage = '正在生成一键安装脚本…');
 
       // 一键安装 bat：ASCII 内容避免编码问题；/S 静默 + /CODE= 绑定分组码。
+      // 2026-12-13：把后台下发的套餐配置固化进安装参数——NSIS 安装脚本
+      // 接受 /SERVER= /RELAY= /KEY= /API= 写入注册表，员工端首启读取并应用，
+      // 装机即用正确中继；首轮 /api/agent_config 拉取仍保留作兜底。
       final exeName = io.Platform.pathSeparator == '\\' ? '$base.exe' : '$base.exe';
+      final cfg = _c.savedConfigMap;
+      String opt(String k) => (cfg[k] ?? '').toString().trim();
+      final args = StringBuffer('/S /CODE=$code');
+      void addArg(String flag, String v) {
+        if (v.isEmpty) return;
+        // % 转义避免 bat 变量展开；紧挨 = 加引号，避免 NSIS GetOptions 把引号读进值
+        final safe = v.replaceAll('%', '%%');
+        args.write(' $flag"$safe"');
+      }
+      addArg('/SERVER=', opt('rendezvous_server'));
+      addArg('/RELAY=', opt('relay_server'));
+      addArg('/KEY=', opt('key'));
+      addArg('/API=', opt('api_server'));
       final bat = io.File('$dir${io.Platform.pathSeparator}一键安装.bat');
       await bat.writeAsString(
         '@echo off\r\n'
         'chcp 65001 >nul\r\n'
         'cd /d "%~dp0"\r\n'
         'echo Installing HyDesk client...\r\n'
-        'start "" /WAIT "%~dp0$exeName" /S /CODE=$code\r\n'
+        'start "" /WAIT "%~dp0$exeName" $args\r\n'
         'echo Done. The client will go online automatically.\r\n'
         'timeout /t 3 >nul\r\n',
         flush: true,
@@ -3943,7 +3798,9 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
         '2) 客户以管理员身份运行「一键安装.bat」，将静默安装员工端。\n'
         '3) 安装后员工端自动上线，并归属到本管理端（激活码 $code）。\n\n'
         '说明：本安装包为${pkg.label}客户端，与激活码版本一致；\n'
-        '      绑定信息通过 /CODE= 参数在安装时写入，不同客户互不干扰。\n',
+        '      绑定信息通过 /CODE= 参数在安装时写入，不同客户互不干扰。\n'
+        '      中继服务器地址与密钥已从后台套餐配置固化进「一键安装.bat」，\n'
+        '      装机即连到正确的服务器；员工端启动后仍会自动同步最新配置。\n',
         flush: true,
       );
       ok = true;
@@ -4026,7 +3883,8 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
   }
 
   Future<void> _upgrade(BuildContext context) async {
-    await gotoShop(context);
+    // 2026-12-13：续费按钮直达购买站「续费已有授权」栏，并带入当前激活码。
+    await gotoRenew(context, code: _c.savedCode.trim());
   }
 
   /// 兑换附加包：输入购买屏幕墙档位 / 群控后拿到的授权码。
