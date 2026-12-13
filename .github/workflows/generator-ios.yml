@@ -144,6 +144,11 @@ jobs:
           sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
           sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
+          # iOS 显示版本来自 Flutter pubspec.yaml，不是 Cargo.toml；不补这行 IPA 仍是上游 1.5.5。
+          if [ -f ./flutter/pubspec.yaml ]; then
+            sed -i -e "s|^version: .*|version: ${{ inputs.app_version }}+73|" ./flutter/pubspec.yaml
+            grep '^version: ' ./flutter/pubspec.yaml
+          fi
 
       - name: Update iOS Info.plist and bundle id
         continue-on-error: true
