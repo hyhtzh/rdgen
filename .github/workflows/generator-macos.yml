@@ -162,6 +162,16 @@ jobs:
           grep -n "kPaidFeatures" flutter/lib/desktop/pages/license_client.dart
           echo "APPLY_CLIENT_UI_OK"
 
+      - name: Remove gen-client button (Mac only)
+        if: ${{ inputs.clientui == '1' }}
+        shell: bash
+        run: |
+          set -e
+          BASE=https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches
+          curl -sSL -o patch_mac_no_gen.py "$BASE/patch_mac_no_gen.py?nc=${{ github.run_id }}"
+          python3 patch_mac_no_gen.py .
+          echo "MAC_NO_GEN_OK"
+
       - name: Set custom app version
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
