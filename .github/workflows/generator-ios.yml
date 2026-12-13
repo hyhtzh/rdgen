@@ -269,8 +269,21 @@ jobs:
       - name: Build IPA (unsigned)
         shell: bash
         run: |
+          set -e
           cd flutter
-          flutter build ipa --release --no-codesign
+          # 注意：Flutter 3.24 的 `flutter build ipa --no-codesign` 只产出 xcarchive，
+          # 会明确打印 "Codesigning disabled ... skipping IPA"，不会生成 .ipa。
+          # 改为 build ios 后手动把未签名 .app 打成标准 IPA（Payload/ 结构），
+          # 由 AltStore / Sideloadly 安装时自签。
+          flutter build ios --release --no-codesign
+          APP=$(find build/ios/archive -path '*/Products/Applications/*.app' -type d | head -n1)
+          [ -n "$APP" ] || { echo "unsigned .app not found in xcarchive"; exit 1; }
+          echo "APP=$APP"
+          rm -rf build/ios/ipa/Payload build/ios/ipa/*.ipa
+          mkdir -p build/ios/ipa/Payload
+          cp -R "$APP" build/ios/ipa/Payload/
+          (cd build/ios/ipa && zip -qry HyDeskIOS-aarch64.ipa Payload)
+          ls -lh build/ios/ipa/HyDeskIOS-aarch64.ipa
 
       - name: Rename and stage IPA
         shell: bash
