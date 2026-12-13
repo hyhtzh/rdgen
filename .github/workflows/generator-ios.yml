@@ -1,0 +1,304 @@
+name: Custom iOS Client Generator
+run-name: Custom iOS Client Generator
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'rustdesk tag/branch to build (master or version tag)'
+        required: true
+        default: 'master'
+        type: string
+      zip_url:
+        description: 'url to zip of json (encrypted secrets: server/key/appname/etc)'
+        required: true
+        default: ''
+        type: string
+      app_version:
+        description: 'custom app version string (overrides build version)'
+        required: false
+        default: ''
+        type: string
+      clientui:
+        description: '1 = apply HyDesk custom controller UI patches (screen wall / license / gates)'
+        required: false
+        default: '1'
+        type: string
+      licensecode:
+        description: 'custom-edition license code embedded into client build'
+        required: false
+        default: ''
+        type: string
+
+env:
+  FLUTTER_VERSION: "3.24.5"
+  RUST_VERSION: "1.75"
+  FLUTTER_RUST_BRIDGE_VERSION: "1.80.1"
+  VCPKG_BINARY_SOURCES: "clear"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  VERSION: "${{ inputs.version }}"
+  UPLOAD_ARTIFACT: 'true'
+
+jobs:
+  setup:
+    uses: ./.github/workflows/fetch-encrypted-secrets.yml
+    with:
+      zip_url_json: ${{ inputs.zip_url }}
+
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      version: ${{ inputs.version }}
+
+  build-for-ios:
+    name: build rustdesk ios ipa (aarch64)
+    runs-on: macos-latest
+    needs: [setup, generate-bridge]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: encrypted-secrets-zip
+
+      - name: Load Secrets
+        uses: ./.github/actions/decrypt-secrets
+        with:
+          zip_password: ${{ secrets.ZIP_PASSWORD }}
+
+      - name: Finalize and Cleanup zip/json
+        if: always()
+        continue-on-error: true
+        uses: fjogeleit/http-request-action@v1
+        with:
+          url: "${{ secrets.GENURL }}/cleanzip"
+          method: 'POST'
+          customHeaders: '{"Content-Type": "application/json"}'
+          data: '{"uuid": "${{ env.uuid }}"}'
+
+      - name: Export GitHub Actions cache environment variables
+        uses: actions/github-script@v6
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Install dependencies
+        run: brew install nasm yasm
+
+      - name: Checkout source code
+        if: ${{ env.VERSION != 'master' }}
+        uses: actions/checkout@v4
+        with:
+          repository: rustdesk/rustdesk
+          ref: refs/tags/${{ env.VERSION }}
+          submodules: recursive
+
+      - name: Checkout source code
+        if: ${{ env.VERSION == 'master' }}
+        uses: actions/checkout@v4
+        with:
+          repository: rustdesk/rustdesk
+          submodules: recursive
+
+      - name: Apply client UI (HyDesk custom controller UI, mobile pages)
+        if: ${{ inputs.clientui == '1' }}
+        shell: bash
+        run: |
+          set -e
+          BASE=https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches
+          mkdir -p ui flutter/lib/mobile/pages flutter/lib/desktop/pages
+          # 移动端主控 UI（iOS/Android 共用 mobile pages）
+          for f in license_page.dart license_client.dart screen_wall_page.dart address_book_page.dart; do
+            curl -sSL -o ui/$f "$BASE/$f?nc=${{ github.run_id }}"
+            curl -sSL -o flutter/lib/mobile/pages/$f "$BASE/$f?nc=${{ github.run_id }}"
+          done
+          # patch_client_ui 注入 plan lock 到 license_client.dart
+          curl -sSL -o patch_client_ui.py "$BASE/patch_client_ui.py?nc=${{ github.run_id }}"
+          python3 patch_client_ui.py . "${{ inputs.licensecode }}" "HyDeskC"
+          curl -sSL -o ui/license_client.dart "$BASE/license_client.dart?nc=${{ github.run_id }}"
+          cp ui/license_client.dart flutter/lib/mobile/pages/license_client.dart
+          curl -sSL -o ui/license_page.dart "$BASE/license_page.dart?nc=${{ github.run_id }}"
+          cp ui/license_page.dart flutter/lib/mobile/pages/license_page.dart
+          curl -sSL -o patch_license.py "$BASE/patch_license.py?nc=${{ github.run_id }}"
+          python3 patch_license.py . mobile
+          # 屏幕墙：多会话画布 + 眼睛按钮 + 默认只看
+          for p in patch_wall_canvas.py patch_toolbar_eye.py patch_default_view_only.py; do
+            curl -sSL -o $p "$BASE/$p?nc=${{ github.run_id }}"
+            python3 $p .
+          done
+          # 移动端首页挂屏幕墙入口（与安卓同款 patch，内部按 Platform.isAndroid/isIOS 分支）
+          curl -sSL -o patch_wall_mobile.py "$BASE/patch_wall_mobile.py?nc=${{ github.run_id }}"
+          python3 patch_wall_mobile.py . || echo "WARN patch_wall_mobile failed (may be android-anchored)"
+          echo "IOS_CLIENT_UI_OK"
+          grep -n "class ClientHomePage" ui/client_home_page.dart 2>/dev/null || true
+          grep -n "kPaidFeatures" ui/license_client.dart || true
+
+      - name: Set custom app version
+        continue-on-error: true
+        if: ${{ inputs.app_version != '' }}
+        shell: bash
+        run: |
+          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          grep '^version = ' ./Cargo.toml
+
+      - name: Update iOS Info.plist and bundle id
+        continue-on-error: true
+        shell: bash
+        env:
+          APPNAME: ${{ env.appname }}
+        run: |
+          if [ -f ./flutter/ios/Runner/Info.plist ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APPNAME" ./flutter/ios/Runner/Info.plist || true
+            /usr/libexec/PlistBuddy -c "Set :CFBundleName $APPNAME" ./flutter/ios/Runner/Info.plist || true
+          fi
+          if [ -f ./flutter/ios/Runner.xcodeproj/project.pbxproj ]; then
+            sed -i '' -e "s|PRODUCT_BUNDLE_IDENTIFIER = .*|PRODUCT_BUNDLE_IDENTIFIER = com.hydesk.ios;|g" ./flutter/ios/Runner.xcodeproj/project.pbxproj || true
+          fi
+          echo "IOS_PLIST_OK"
+
+      - name: set server, serverPort, key, and apiserver
+        continue-on-error: true
+        shell: bash
+        env:
+          SERVER_DOMAIN: ${{ env.server }}
+          SERVER_PORT_INPUT: ${{ env.serverPort }}
+          SERVER_KEY: ${{ env.key }}
+          API_SERVER: ${{ env.apiServer }}
+        run: |
+          set -e
+          [ -f "./libs/hbb_common/src/config.rs" ] || { echo "config.rs missing"; exit 1; }
+          [ -f "./src/common.rs" ] || { echo "common.rs missing"; exit 1; }
+          if ! [[ "$SERVER_PORT_INPUT" =~ ^[0-9]+$ ]]; then
+            echo "Error: serverPort must be a number, got '$SERVER_PORT_INPUT'"; exit 1
+          fi
+          SERVER_PORT=$SERVER_PORT_INPUT
+          RELAY_PORT=$((SERVER_PORT + 1))
+          WS_RENDEZVOUS_PORT=$((RELAY_PORT + 1))
+          WS_RELAY_PORT=$((WS_RENDEZVOUS_PORT + 1))
+          echo "Setting server: $SERVER_DOMAIN ports: $SERVER_PORT/$RELAY_PORT/$WS_RENDEZVOUS_PORT/$WS_RELAY_PORT"
+          sed -i -e "s|rs-ny.rustdesk.com|$SERVER_DOMAIN|" ./libs/hbb_common/src/config.rs
+          sed -i -e "s|pub const RENDEZVOUS_PORT: i32 = [0-9][0-9]*;|pub const RENDEZVOUS_PORT: i32 = $SERVER_PORT;|" ./libs/hbb_common/src/config.rs
+          sed -i -e "s|pub const RELAY_PORT: i32 = [0-9][0-9]*;|pub const RELAY_PORT: i32 = $RELAY_PORT;|" ./libs/hbb_common/src/config.rs
+          sed -i -e "s|pub const WS_RENDEZVOUS_PORT: i32 = [0-9][0-9]*;|pub const WS_RENDEZVOUS_PORT: i32 = $WS_RENDEZVOUS_PORT;|" ./libs/hbb_common/src/config.rs
+          sed -i -e "s|pub const WS_RELAY_PORT: i32 = [0-9][0-9]*;|pub const WS_RELAY_PORT: i32 = $WS_RELAY_PORT;|" ./libs/hbb_common/src/config.rs
+          sed -i -e "s|OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=|$SERVER_KEY|" ./libs/hbb_common/src/config.rs
+          sed -i -e "s|https://admin.rustdesk.com|$API_SERVER|" ./src/common.rs
+          echo "=== Verification ==="
+          grep -nE "RENDEZVOUS_PORT|RELAY_PORT|WS_" ./libs/hbb_common/src/config.rs
+
+      - name: allow custom.txt
+        continue-on-error: true
+        shell: bash
+        run: |
+          curl -sSL -o allowCustom.py https://raw.githubusercontent.com/bryangerlach/rdgen/refs/heads/master/.github/patches/allowCustom.py
+          python3 allowCustom.py || echo "WARN allowCustom failed"
+
+      - name: Hide server settings (embedded config)
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          p='./flutter/lib/mobile/pages/settings_page.dart'
+          try:
+              s=open(p,encoding='utf-8').read()
+          except FileNotFoundError:
+              print('settings_page not found, skip'); raise SystemExit
+          s2,n=re.subn(r"_hideServer\s*=\s*\n?\s*bind\.mainGetBuildinOption[^;]+;",
+                       "_hideServer = true; // patched", s, count=1)
+          if n==0:
+              print('hideServer anchor not found, skip')
+          else:
+              open(p,'w',encoding='utf-8').write(s2); print('hide-server patched')
+          PY
+
+      - name: Install flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Patch flutter
+        continue-on-error: true
+        run: |
+          cd $(dirname $(dirname $(which flutter)))
+          if [[ "3.24.5" == ${{ env.FLUTTER_VERSION }} ]]; then
+            git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff || true
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-apple-ios
+          components: rustfmt
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+
+      - name: Install vcpkg dependencies
+        shell: bash
+        run: |
+          if ! $VCPKG_ROOT/vcpkg install --triplet arm64-ios --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r f; do echo "=== $f ==="; cat "$f"; done
+            exit 1
+          fi
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@v4
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Build rustdesk lib (iOS)
+        shell: bash
+        run: |
+          rustup target add aarch64-apple-ios
+          cargo build --locked --features flutter,hwcodec --release --target aarch64-apple-ios --lib
+
+      - name: Get Flutter packages
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build IPA (unsigned)
+        shell: bash
+        run: |
+          cd flutter
+          flutter build ipa --release --no-codesign
+
+      - name: Rename and stage IPA
+        shell: bash
+        run: |
+          set -e
+          IPA=$(find flutter/build/ios/ipa -name "*.ipa" | head -n1)
+          [ -n "$IPA" ] || { echo "IPA not found"; exit 1; }
+          mkdir -p ./out
+          cp "$IPA" ./out/HyDeskIOS-aarch64.ipa
+          ls -lh ./out/
+          shasum -a 256 ./out/HyDeskIOS-aarch64.ipa
+
+      - name: Send IPA to rdgen server
+        continue-on-error: true
+        shell: bash
+        env:
+          UUID_ENV: ${{ env.uuid }}
+          GENURL: ${{ secrets.GENURL }}
+        run: |
+          [ -f ./out/HyDeskIOS-aarch64.ipa ] || exit 0
+          [ -n "$GENURL" ] || { echo "no GENURL, skip upload"; exit 0; }
+          curl -sS -X POST "$GENURL/save_custom_client" \
+            -F "uuid=$UUID_ENV" \
+            -F "platform=ios" \
+            -F "filename=HyDeskIOS-aarch64.ipa" \
+            -F "file=@./out/HyDeskIOS-aarch64.ipa" || echo "WARN upload failed"
+
+      - name: Upload IPA to GitHub Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HyDeskIOS-aarch64
+          path: ./out/HyDeskIOS-aarch64.ipa
+          if-no-files-found: error
