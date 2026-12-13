@@ -38,6 +38,40 @@ Section "install"
     ${EndIf}
   ${EndIf}
 
+  ; 2026-12-13: install-time server config from backend package config.
+  ; Written to HKCU and read by the agent at startup (before the first
+  ; /api/agent_config pull) so the client connects to the right relay
+  ; immediately, even if the first config pull fails.
+  ClearErrors
+  ${GetOptions} "$CMDLINE" "/SERVER=" $R9
+  ${IfNot} ${Errors}
+    ${If} $R9 != ""
+      WriteRegStr HKCU "Software\__PRODUCT__" "RendezvousServer" "$R9"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} "$CMDLINE" "/RELAY=" $R9
+  ${IfNot} ${Errors}
+    ${If} $R9 != ""
+      WriteRegStr HKCU "Software\__PRODUCT__" "RelayServer" "$R9"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} "$CMDLINE" "/KEY=" $R9
+  ${IfNot} ${Errors}
+    ${If} $R9 != ""
+      WriteRegStr HKCU "Software\__PRODUCT__" "ServerKey" "$R9"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} "$CMDLINE" "/API=" $R9
+  ${IfNot} ${Errors}
+    ${If} $R9 != ""
+      WriteRegStr HKCU "Software\__PRODUCT__" "ApiServer" "$R9"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+
   SetOutPath "$TEMP\__PRODUCT___setup"
   File /oname=setup.msi "__MSI__"
   StrCpy $1 "$TEMP\__PRODUCT___setup"
