@@ -107,32 +107,34 @@ jobs:
         run: |
           set -e
           BASE=https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches
+          NC=${{ github.run_id }}
           mkdir -p ui flutter/lib/mobile/pages flutter/lib/desktop/pages
-          # 移动端主控 UI（iOS/Android 共用 mobile pages）
+          # 移动端主控 UI（iOS/Android 共用 mobile pages，补丁集与安卓构建同源）。
+          # 注意：不要跑 patch_client_ui.py —— 那是桌面端补丁，依赖 ui/client_home_page.dart
+          # 等桌面页面；iOS 构建里没有这些文件，会报 "client_home_page.dart not found"。
           for f in license_page.dart license_client.dart screen_wall_page.dart address_book_page.dart; do
-            curl -sSL -o ui/$f "$BASE/$f?nc=${{ github.run_id }}"
-            curl -sSL -o flutter/lib/mobile/pages/$f "$BASE/$f?nc=${{ github.run_id }}"
+            curl -sSL -o "$f" "$BASE/$f?nc=$NC"
+            grep -q '^//' "$f" || { echo "$f fetch failed"; exit 1; }
+            cp "$f" "ui/$f"
+            cp "$f" "flutter/lib/mobile/pages/$f"
           done
-          # patch_client_ui 注入 plan lock 到 license_client.dart
-          curl -sSL -o patch_client_ui.py "$BASE/patch_client_ui.py?nc=${{ github.run_id }}"
-          python3 patch_client_ui.py . "${{ inputs.licensecode }}" "HyDeskC"
-          curl -sSL -o ui/license_client.dart "$BASE/license_client.dart?nc=${{ github.run_id }}"
-          cp ui/license_client.dart flutter/lib/mobile/pages/license_client.dart
-          curl -sSL -o ui/license_page.dart "$BASE/license_page.dart?nc=${{ github.run_id }}"
-          cp ui/license_page.dart flutter/lib/mobile/pages/license_page.dart
-          curl -sSL -o patch_license.py "$BASE/patch_license.py?nc=${{ github.run_id }}"
+          # 授权门禁（mobile 模式：main.dart + 设置页「授权详情」入口）
+          curl -sSL -o patch_license.py "$BASE/patch_license.py?nc=$NC"
           python3 patch_license.py . mobile
-          # 屏幕墙：多会话画布 + 眼睛按钮 + 默认只看
-          for p in patch_wall_canvas.py patch_toolbar_eye.py patch_default_view_only.py; do
-            curl -sSL -o $p "$BASE/$p?nc=${{ github.run_id }}"
-            python3 $p .
+          # 屏幕墙：多会话画布 + 眼睛按钮 + 默认只看 + 首页入口
+          # 收费门禁：隐私屏 / 文字聊天；默认值：UDP 打洞默认开
+          for p in patch_wall_canvas.py patch_toolbar_eye.py patch_default_view_only.py \
+                   patch_wall_mobile.py patch_mobile_privacy_gate.py patch_mobile_defaults.py; do
+            curl -sSL -o "$p" "$BASE/$p?nc=$NC"
+            python3 "$p" .
           done
-          # 移动端首页挂屏幕墙入口（与安卓同款 patch，内部按 Platform.isAndroid/isIOS 分支）
-          curl -sSL -o patch_wall_mobile.py "$BASE/patch_wall_mobile.py?nc=${{ github.run_id }}"
-          python3 patch_wall_mobile.py . || echo "WARN patch_wall_mobile failed (may be android-anchored)"
+          grep -q "_wallSid" screen_wall_page.dart || { echo 'wall page patch missing'; exit 1; }
+          grep -q "ScreenWallPage" flutter/lib/mobile/pages/home_page.dart \
+            || { echo 'home wall entry patch failed'; exit 1; }
+          grep -q "hyPrivacyLicensed" flutter/lib/mobile/pages/remote_page.dart \
+            || { echo 'mobile privacy gate patch failed'; exit 1; }
+          grep -q "kPaidFeatures" ui/license_client.dart || { echo 'license client patch missing'; exit 1; }
           echo "IOS_CLIENT_UI_OK"
-          grep -n "class ClientHomePage" ui/client_home_page.dart 2>/dev/null || true
-          grep -n "kPaidFeatures" ui/license_client.dart || true
 
       - name: Set custom app version
         continue-on-error: true
