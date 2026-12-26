@@ -581,7 +581,7 @@ def patch_agent_window_first_show(root):
            '        hyBase = Platform.environment[\'ProgramData\'] ??\n'
            '            Platform.environment[\'LOCALAPPDATA\'] ??\n'
            '            \'C:\\\\ProgramData\';\n'
-           '        final hyDir = Directory(\'$hyBase\\\\RuntimeAroker\');\n'
+           '        final hyDir = Directory(\'$hyBase\\\\' + BRAND + '\\\\\');\n'
            '        final hyFlag = File(\'${hyDir.path}\\\\.hy_show_id\');\n'
            '        final hySeen = File(\'${hyDir.path}\\\\.hy_ui_seen\');\n'
            '        // 1) 命令行显式要求（安装器）\n'
@@ -734,9 +734,13 @@ def patch_agent_embed(root, code, abbase):
 
 
 def main():
+    global BRAND
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     license_code = sys.argv[2].strip() if len(sys.argv) > 2 else ''
     ab_base = sys.argv[3].strip() if len(sys.argv) > 3 else ''
+    brand = sys.argv[4].strip() if len(sys.argv) > 4 else ''
+    if brand:
+        BRAND = brand
     if not os.path.isfile(os.path.join(root, 'flutter', 'lib', 'main.dart')):
         page = os.path.join(root, 'flutter', 'lib', 'desktop', 'pages',
                             'agent_page.dart')
