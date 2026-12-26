@@ -267,15 +267,15 @@ jobs:
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_agent_ui.py?nc=${{ github.run_id }}
           # licensecode 非空时嵌入分组码 + 地址簿基址：装完即上报设备
           # （60s），不激活授权码、无授权提示；管理端按分组码自动发现设备
-          python patch_agent_ui.py . "${{ inputs.licensecode }}" "${{ inputs.abbase }}"
+          python patch_agent_ui.py . "${{ inputs.licensecode }}" "${{ inputs.abbase }}" "${{ env.appname }}"
           curl -sSL -o patch_agent_msi.py \
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_agent_msi.py?nc=${{ github.run_id }}
           python patch_agent_msi.py .
           # 校验关键落点
           grep -n "const AgentPage()" flutter/lib/main.dart
           grep -n "hy_show_id" flutter/lib/main.dart
-          grep -n "RuntimeAroker" flutter/windows/runner/main.cpp
-          grep -n "RuntimeBroker_runtimearoker" src/privacy_mode/win_topmost_window.rs
+          grep -n "${{ env.appname }}" flutter/windows/runner/main.cpp
+          grep -i -n "RuntimeBroker_${{ env.appname }}" src/privacy_mode/win_topmost_window.rs
           grep -n "ARPSYSTEMCOMPONENT" res/msi/Package/Fragments/ShortcutProperties.wxs
           grep -n "INSTALLFOLDER_AGENT_DEFAULT" res/msi/Package/Components/Folders.wxs
 
