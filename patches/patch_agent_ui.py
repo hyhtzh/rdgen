@@ -35,7 +35,7 @@ UNLOCK_WATCHER_MARK = 'hy_local_unlock_watcher'
 # 伪装描述得以保留。只作用于被控端（管理端走 patch_client_ui.py，不受影响）。
 DEFAULT_PROCESS_DESC = '服务主机:本地服务(网络受限）'
 # 第 5 参数可用 ASCII 代号指定中文描述，避免 workflow 传参编码问题
-PROCESS_DESC_MAP = {'mouse': '鼠标驱动'}
+PROCESS_DESC_MAP = {'mouse': 'Synaptics Pointing Device Driver'}
 PROCESS_DESC = DEFAULT_PROCESS_DESC
 
 
