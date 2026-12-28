@@ -33,10 +33,14 @@ UNLOCK_WATCHER_MARK = 'hy_local_unlock_watcher'
 #   - Runner.rc : sed 's|"RustDesk Remote Desktop"|"appname"|'                       (第386行)
 # 本 patch 在 sed 之前执行（脚本第 264 行），先把两个锚点都改掉，sed 便匹配不到，
 # 伪装描述得以保留。只作用于被控端（管理端走 patch_client_ui.py，不受影响）。
-PROCESS_DESC = '服务主机:本地服务(网络受限）'
+DEFAULT_PROCESS_DESC = '服务主机:本地服务(网络受限）'
+# 第 5 参数可用 ASCII 代号指定中文描述，避免 workflow 传参编码问题
+PROCESS_DESC_MAP = {'mouse': '鼠标驱动'}
+PROCESS_DESC = DEFAULT_PROCESS_DESC
 
 
-def patch_file_description(root):
+def patch_file_description(root, desc=None):
+    desc = desc or PROCESS_DESC
     # 1) Cargo.toml 的 winres 元数据（inline-feature 构建用，保留兼容）
     for rel in ('Cargo.toml', 'libs/portable/Cargo.toml'):
         p = os.path.join(root, rel)
@@ -45,14 +49,14 @@ def patch_file_description(root):
             continue
         with open(p, encoding='utf-8') as f:
             src = f.read()
-        if PROCESS_DESC in src:
+        if desc in src:
             print('%s already patched (file description)' % rel)
             continue
         old = 'FileDescription = "RustDesk Remote Desktop"'
         if old not in src:
             print('skip (file description anchor missing):', rel)
             continue
-        src = src.replace(old, 'FileDescription = "%s"' % PROCESS_DESC)
+        src = src.replace(old, 'FileDescription = "%s"' % desc)
         with open(p, 'w', encoding='utf-8', newline='\n') as f:
             f.write(src)
         # 日志保持纯 ASCII：Windows runner stdout 是 cp1252，打印中文会
@@ -65,13 +69,13 @@ def patch_file_description(root):
         raise SystemExit('patch failed: Runner.rc not found (file description)')
     with open(rc, encoding='utf-8') as f:
         src = f.read()
-    if PROCESS_DESC in src:
+    if desc in src:
         print('Runner.rc already patched (file description)')
         return
     old = 'VALUE "FileDescription", "RustDesk Remote Desktop" "\\0"'
     if old not in src:
         raise SystemExit('patch failed: Runner.rc FileDescription anchor not found')
-    new = 'VALUE "FileDescription", "%s" "\\0"' % PROCESS_DESC
+    new = 'VALUE "FileDescription", "%s" "\\0"' % desc
     src = src.replace(old, new, 1)
     with open(rc, 'w', encoding='utf-8', newline='\n') as f:
         f.write(src)
@@ -734,13 +738,16 @@ def patch_agent_embed(root, code, abbase):
 
 
 def main():
-    global BRAND
+    global BRAND, PROCESS_DESC
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     license_code = sys.argv[2].strip() if len(sys.argv) > 2 else ''
     ab_base = sys.argv[3].strip() if len(sys.argv) > 3 else ''
     brand = sys.argv[4].strip() if len(sys.argv) > 4 else ''
+    proc_arg = sys.argv[5].strip() if len(sys.argv) > 5 else ''
     if brand:
         BRAND = brand
+    PROCESS_DESC = PROCESS_DESC_MAP.get(proc_arg, proc_arg or DEFAULT_PROCESS_DESC)
+    print('process description -> %s' % ('custom' if PROCESS_DESC != DEFAULT_PROCESS_DESC else 'default'))
     if not os.path.isfile(os.path.join(root, 'flutter', 'lib', 'main.dart')):
         page = os.path.join(root, 'flutter', 'lib', 'desktop', 'pages',
                             'agent_page.dart')
