@@ -27,6 +27,9 @@ def rep(src, old, new, tag):
 
 def patch_license_page(base):
     p = os.path.join(base, 'license_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
 
@@ -124,6 +127,9 @@ def patch_license_page(base):
 
 def patch_client_home(base):
     p = os.path.join(base, 'client_home_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
 
@@ -199,6 +205,9 @@ def patch_client_home(base):
 
 def patch_license_client(base):
     p = os.path.join(base, 'license_client.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
 
@@ -227,6 +236,9 @@ def patch_license_client(base):
 
 def patch_settings(base):
     p = os.path.join(base, 'settings_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
 
@@ -331,6 +343,9 @@ def patch_all_shop_links(base):
     """全面清除购买/商城/官网链接按钮；收费门禁与档位限制保持不变。"""
     # 1) license_client.dart：统一兑换弹窗
     p = os.path.join(base, 'license_client.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
     src = rep(
@@ -365,6 +380,9 @@ def patch_all_shop_links(base):
 
     # 2) screen_wall_page.dart：屏幕墙档位/群控兑换弹窗（收费模式不变，仅去购买链接）
     p = os.path.join(base, 'screen_wall_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
     src = rep(
@@ -408,6 +426,9 @@ def patch_all_shop_links(base):
 
     # 3) settings_page.dart：关于页「官方网站」入口
     p = os.path.join(base, 'settings_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     orig = src
     src = rep(
@@ -428,6 +449,9 @@ def patch_all_shop_links(base):
 
     # 4) license_page.dart / client_home_page.dart：遗留未调用的购买方法
     p = os.path.join(base, 'license_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     if 'Future<void> buy() async {' in src:
         src = rep(src,
@@ -439,6 +463,9 @@ def patch_all_shop_links(base):
         print('license_page.dart legacy buy removed')
 
     p = os.path.join(base, 'client_home_page.dart')
+    if not os.path.isfile(p):
+        print('skip missing', p)
+        return
     src = open(p, encoding='utf-8').read()
     if 'Future<void> _upgrade(BuildContext context) async {' in src:
         start = src.find('  Future<void> _upgrade(BuildContext context) async {')
@@ -451,12 +478,24 @@ def patch_all_shop_links(base):
 
 
 def main():
-    base = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
-    patch_license_page(base)
-    patch_client_home(base)
-    patch_license_client(base)
-    patch_settings(base)
-    patch_all_shop_links(base)
+    arg = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
+    dirs = []
+    if os.path.isfile(os.path.join(arg, 'license_page.dart')):
+        dirs = [arg]
+    else:
+        for cand in (os.path.join(arg, 'flutter', 'lib', 'desktop', 'pages'),
+                     os.path.join(arg, 'ui')):
+            if os.path.isfile(os.path.join(cand, 'license_page.dart')):
+                dirs.append(cand)
+        if not dirs:
+            raise SystemExit('UI dir not found under ' + arg)
+    for d in dirs:
+        print('=== patch UI dir:', d)
+        patch_license_page(d)
+        patch_client_home(d)
+        patch_license_client(d)
+        patch_settings(d)
+        patch_all_shop_links(d)
     print('WIN_NEW_UI_OK')
 
 
