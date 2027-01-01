@@ -117,8 +117,8 @@ class _SettingsRouteState extends State<SettingsRoute> {
   Future<void> _saveFixedPwd() async {
     bool done = false;
     try {
-      done = (await bind.mainSetPermanentPasswordWithResult(
-              password: _fixedPwdCtrl.text.trim())) =
+      done = await bind.mainSetPermanentPasswordWithResult(
+              password: _fixedPwdCtrl.text.trim()) ==
           true;
     } catch (_) {}
     if (!mounted) return;
