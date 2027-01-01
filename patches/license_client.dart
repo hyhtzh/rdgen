@@ -283,19 +283,6 @@ List<Widget> hyAddonUpgradeActions({
           child: const Text('已购买，兑换',
               style: TextStyle(fontSize: 13.5, color: Color(0xFF21A366))),
         ),
-        ElevatedButton(
-          // 同上：gotoShop 唤起浏览器失败时会弹链接框，必须 await 完成后再关父弹窗。
-          onPressed: () async {
-            await gotoShop(context, productId: productId);
-            onClose();
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1B72D6),
-            elevation: 0,
-          ),
-          child: const Text('购买',
-              style: TextStyle(fontSize: 13.5, color: Colors.white)),
-        ),
       ],
     ),
   ];
@@ -336,17 +323,6 @@ Future<bool> hyRedeemAddonDialog(BuildContext context,
               '权限绑定当前授权码，换设备后重新激活同一授权码仍然有效。',
               style: TextStyle(fontSize: 13, height: 1.6)),
           const SizedBox(height: 8),
-          InkWell(
-            onTap: () => Navigator.of(ctx).pop('buy'),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Text('还没有授权码？去商城购买 →',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFF1B72D6),
-                      fontWeight: FontWeight.w500)),
-            ),
-          ),
           const SizedBox(height: 10),
           TextField(
             controller: ctrl,
@@ -377,14 +353,10 @@ Future<bool> hyRedeemAddonDialog(BuildContext context,
       ],
     ),
   );
-  if (act == 'buy') {
-    await gotoShop(context, productId: productId);
-    return false;
-  }
   if (act != 'ok') return false;
   final code = ctrl.text.trim();
   if (code.isEmpty) {
-    showToast('请先填写附加包授权码；还没有码可点弹窗里的「去商城购买」');
+    showToast('请先填写附加包授权码');
     return false;
   }
   try {
