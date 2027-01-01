@@ -62,7 +62,7 @@ const kAgentPkgNamePro = 'DevicesFlowUserSvc_Pro_Setup.exe';
 
 /// 设计稿取色
 class _C {
-  static const blue = Color(0xFF1B72D6);
+  static const blue = Color(0xFF2B7CF6);
   static const red = Color(0xFFE23B3B);
   static const teal = Color(0xFF12A0A8);
   static const green = Color(0xFF16A34A);
@@ -73,7 +73,7 @@ class _C {
   static const warnBg = Color(0xFFFFF8E1);
   static const warnText = Color(0xFF6B5900);
   static const warnIcon = Color(0xFFB79A2E);
-  static const titleBg = Color(0xFFF7F7F7);
+  static const titleBg = Color(0xFFFFFFFF);
   static const hover = Color(0xFFF5F8FD);
 }
 
@@ -2137,13 +2137,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Widget _buildButtonRow() {
     return Row(
       children: [
-        // 2026-11-21：恢复官网入口（用户要求恢复所有隐藏按钮）
-        // 2026-11-25：官网此前误指向购买站，改为品牌官网 kOfficialUrl；
-        // 购买 / 续费入口仍走 gotoShop(kPurchaseUrl)。
-        Expanded(flex: 72,
-            child: _solidButton(
-                '官网', _C.red, () => openExternalUrl(kOfficialUrl))),
-        const SizedBox(width: 8),
         Expanded(flex: 88, child: _solidButton('屏幕墙', _C.blue, _openWall)),
         const SizedBox(width: 8),
         Expanded(flex: 76, child: _solidButton('查看', _C.teal, _connectViewOnly)),
@@ -3514,12 +3507,6 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           child: const Text('关闭',
               style: TextStyle(fontSize: 13.5, color: _C.sub)),
         ),
-        // 2026-12-13：按钮统一为「续费」，链接直达购买站「续费已有授权」栏。
-        TextButton(
-          onPressed: () => _upgrade(context),
-          child: const Text('续费',
-              style: TextStyle(fontSize: 13.5, color: _C.blue)),
-        ),
         TextButton(
           onPressed: () => _unbind(context),
           child: const Text('解绑设备',
@@ -3882,11 +3869,6 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
     showToast('已复制');
   }
 
-  Future<void> _upgrade(BuildContext context) async {
-    // 2026-12-13：续费按钮直达购买站「续费已有授权」栏，并带入当前激活码。
-    await gotoRenew(context, code: _c.savedCode.trim());
-  }
-
   /// 兑换附加包：输入购买屏幕墙档位 / 群控后拿到的授权码。
   /// 附加包不动主授权，只把对应功能开关点亮，成功后刷新弹窗里的已购列表。
   Future<void> _redeemAddon(BuildContext context, VoidCallback refresh,
@@ -3906,25 +3888,6 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                 '权限绑定当前授权码，换设备后重新激活同一授权码仍然有效。',
                 style: TextStyle(fontSize: 13, color: _C.sub, height: 1.6)),
             const SizedBox(height: 8),
-            // 没买过的用户也要有明确出口，别只给一个输入框
-            InkWell(
-              onTap: () => Navigator.of(ctx).pop('buy'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Text('还没有授权码？',
-                        style: TextStyle(fontSize: 12.5, color: _C.sub)),
-                    Text('去商城购买 →',
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFF1B72D6),
-                            fontWeight: FontWeight.w500)),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 10),
             TextField(
               controller: ctrl,
@@ -3955,16 +3918,11 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
         ],
       ),
     );
-    if (act == 'buy') {
-      if (!context.mounted) return;
-      await gotoShop(context, productId: productId);
-      return;
-    }
     if (act != 'ok') return;
     final code = ctrl.text.trim();
     if (code.isEmpty) {
       if (!context.mounted) return;
-      showToast('请先填写附加包授权码；还没有码可点弹窗里的「去商城购买」');
+      showToast('请先填写附加包授权码');
       return;
     }
     try {
