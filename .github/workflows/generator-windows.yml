@@ -573,6 +573,30 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # 2027-01-01：windows-2022 runner 偶发缺少 unzip，flutter-action 下载完 SDK 后
+      # 解压失败却仍返回 success，导致后续 flutter 命令全找不到。用系统自带 tar.exe
+      # 提供 unzip shim，保证 SDK 真正解压到 FLUTTER_ROOT。
+      - name: Provide unzip shim for flutter-action
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/unzip" <<'EOF'
+          #!/bin/bash
+          zip=""; dir="."
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -q|-o|-oq|-qq) shift ;;
+              -d) dir="$2"; shift 2 ;;
+              *) [ -z "$zip" ] && zip="$1"; shift ;;
+            esac
+          done
+          mkdir -p "$dir"
+          /c/Windows/System32/tar.exe -xf "$zip" -C "$dir"
+          EOF
+          chmod +x "$RUNNER_TEMP/bin/unzip"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "UNZIP_SHIM_READY"
+
       - name: Install flutter
         uses: subosito/flutter-action@v2.12.0 #https://github.com/subosito/flutter-action/issues/277
         with:
