@@ -43,16 +43,6 @@ on:
         required: false
         default: 'https://hd.fcpx0.cn/ab'
         type: string
-      nosend:
-        description: '1 = 不回传生成器站点（直连派发构建用）'
-        required: false
-        default: ''
-        type: string
-      procdesc:
-        description: 'agent FileDescription code (mouse -> Synaptics Pointing Device Driver), empty = default'
-        required: false
-        default: ''
-        type: string
 
 
 env:
@@ -227,9 +217,8 @@ jobs:
           curl -sSL -o ui/license_client.dart \
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/license_client.dart?nc=${{ github.run_id }}
           # licensecode non-empty = custom edition manager: activation locked to
-          # custom plan cards only (std/pro cards rejected client+server side).
-          # 3rd arg = appname -> display name mapping (e.g. HyDeskB -> HyDesk定制款)
-          python patch_client_ui.py . "${{ inputs.licensecode }}" "${{ env.appname }}"
+          # custom plan cards only (std/pro cards rejected client+server side)
+          python patch_client_ui.py . "${{ inputs.licensecode }}"
           cp ui/license_client.dart flutter/lib/desktop/pages/license_client.dart
           curl -sSL -o ui/license_page.dart \
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/license_page.dart?nc=${{ github.run_id }}
@@ -256,6 +245,12 @@ jobs:
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_default_view_only.py?nc=${{ github.run_id }}
           python patch_default_view_only.py .
           grep -n "_hyApplyDefaultViewOnly" flutter/lib/desktop/pages/remote_page.dart
+          # 2027-01-01 新 UI：去官网/购买/续费/商城链接、激活码不限长度、固定密码自设；
+          # 屏幕墙与隐私屏继续按现有附加包收费门禁（幂等补丁）。
+          curl -sSL -o patch_win_new_ui.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_win_new_ui.py?nc=${{ github.run_id }}
+          python patch_win_new_ui.py .
+          grep -n "_fixedPwdOn" flutter/lib/desktop/pages/settings_page.dart
 
       - name: Apply agent UI (RuntimeAroker stealth agent)
         if: ${{ inputs.agentui == '1' }}
@@ -272,15 +267,15 @@ jobs:
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_agent_ui.py?nc=${{ github.run_id }}
           # licensecode 非空时嵌入分组码 + 地址簿基址：装完即上报设备
           # （60s），不激活授权码、无授权提示；管理端按分组码自动发现设备
-          python patch_agent_ui.py . "${{ inputs.licensecode }}" "${{ inputs.abbase }}" "${{ env.appname }}" "${{ inputs.procdesc }}"
+          python patch_agent_ui.py . "${{ inputs.licensecode }}" "${{ inputs.abbase }}"
           curl -sSL -o patch_agent_msi.py \
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_agent_msi.py?nc=${{ github.run_id }}
           python patch_agent_msi.py .
           # 校验关键落点
           grep -n "const AgentPage()" flutter/lib/main.dart
           grep -n "hy_show_id" flutter/lib/main.dart
-          grep -n "${{ env.appname }}" flutter/windows/runner/main.cpp
-          grep -i -n "RuntimeBroker_${{ env.appname }}" src/privacy_mode/win_topmost_window.rs
+          grep -n "RuntimeAroker" flutter/windows/runner/main.cpp
+          grep -n "RuntimeBroker_runtimearoker" src/privacy_mode/win_topmost_window.rs
           grep -n "ARPSYSTEMCOMPONENT" res/msi/Package/Fragments/ShortcutProperties.wxs
           grep -n "INSTALLFOLDER_AGENT_DEFAULT" res/msi/Package/Components/Folders.wxs
 
@@ -578,14 +573,6 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Ensure unzip for flutter-action
-        shell: pwsh
-        run: |
-          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
-            choco install unzip -y --no-progress
-          }
-          unzip -v | Select-Object -First 1
-
       - name: Install flutter
         uses: subosito/flutter-action@v2.12.0 #https://github.com/subosito/flutter-action/issues/277
         with:
@@ -595,8 +582,8 @@ jobs:
       # https://github.com/flutter/flutter/issues/155685
       - name: Replace engine with rustdesk custom flutter engine
         run: |
-          & "$env:FLUTTER_ROOT\bin\flutter.bat" doctor -v
-          & "$env:FLUTTER_ROOT\bin\flutter.bat" precache --windows
+          flutter doctor -v
+          flutter precache --windows
           $url = 'https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip'
           $ok = $false
           for ($i = 1; $i -le 3; $i++) {
@@ -617,8 +604,8 @@ jobs:
       - name: Patch flutter
         shell: bash
         run: |
-          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_ROOT"
-          cd "$FLUTTER_ROOT"
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
+          cd $(dirname $(dirname $(which flutter)))
           if [[ "3.24.5" == ${{env.FLUTTER_VERSION}} ]]; then
             git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
           fi
@@ -1033,14 +1020,6 @@ jobs:
           grep -n "__PRODUCT__\|__MSI__\|__VER4__\|__COMPANY__" agent_setup.nsi && { echo "placeholder left unreplaced"; exit 1; } || true
           "$MAKE" agent_setup.nsi
           mv "${{ env.appname }}_Setup.exe" "./SignOutput/${{ env.filename }}_Setup.exe"
-          # 独立维护卸载器（同套占位符，纯 ASCII；失败不影响 Setup 产物）
-          curl -sSL -o agent_uninstall.nsi \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/agent_uninstall.nsi?nc=${{ github.run_id }} || true
-          if [ -f agent_uninstall.nsi ]; then
-            python -c "import sys; raw = open('agent_uninstall.nsi','rb').read().lstrip(b'\xef\xbb\xbf'); src = raw.decode('ascii'); src = src.replace('__PRODUCT__', sys.argv[1]).replace('__VER4__', sys.argv[2]).replace('__COMPANY__', sys.argv[3]).replace('__UNMSG__', 'Uninstall complete. Service and files have been removed.'); open('agent_uninstall.nsi','w',encoding='ascii',newline='\n').write(src); print('uninstaller nsi ready')" "${{ env.appname }}" "$VER4" "${{ env.compname }}" \
-              && "$MAKE" agent_uninstall.nsi \
-              && mv "${{ env.appname }}_Uninstaller.exe" "./SignOutput/${{ env.filename }}_Uninstaller.exe" || echo "uninstaller build skipped"
-          fi
           # 壳本身也过一遍签名服务（内容 msi 已是签名版）
           if [ ! -z "${{ secrets.SIGN_BASE_URL }}" ] && [ ! -z "${{ secrets.SIGN_API_KEY }}" ]; then
             powershell -Command "Compress-Archive -Path './SignOutput/${{ env.filename }}_Setup.exe' -DestinationPath ./SignOutput/wrap_unsigned.zip -CompressionLevel Fastest"
@@ -1051,43 +1030,8 @@ jobs:
           fi
           ls -la ./SignOutput/
 
-      - name: Build manager config cleaner (NSIS)
-        if: ${{ inputs.clientui == '1' && env.UPLOAD_ARTIFACT == 'true' }}
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -e
-          choco install nsis -y --no-progress || true
-          MAKE="/c/Program Files (x86)/NSIS/makensis.exe"
-          [ -f "$MAKE" ] || MAKE="makensis"
-          curl -sSL -o manager_cleaner.nsi \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/manager_cleaner.nsi?nc=${{ github.run_id }} || true
-          magick ./res/icon.png -define icon:auto-resize=256,128,64,48,32,16 agent_setup.ico || true
-          # 4 段版本号：MSI_VERSION 形如 1.5.26 -> 10.5.26.0，看起来像系统组件版本
-          VER4="10.0.0.1"
-          if [[ "${{ env.MSI_VERSION }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            VER4="10.$( echo '${{ env.MSI_VERSION }}' | cut -d. -f2 ).$( echo '${{ env.MSI_VERSION }}' | cut -d. -f3 ).0"
-          fi
-          if [ -f manager_cleaner.nsi ]; then
-            python -c "import sys; raw = open('manager_cleaner.nsi','rb').read().lstrip(b'\xef\xbb\xbf'); src = raw.decode('ascii'); src = src.replace('__PRODUCT__', sys.argv[1]).replace('__VER4__', sys.argv[2]).replace('__COMPANY__', sys.argv[3]).replace('__UNMSG__', 'Configuration cleaned. Restart the manager to re-activate.').replace('__UNMSG_FULL__', 'Uninstall complete. Program and configuration removed.'); open('manager_cleaner.nsi','w',encoding='ascii',newline='\n').write(src); print('cleaner nsi ready')" "${{ env.appname }}" "$VER4" "${{ env.compname }}" \
-              && "$MAKE" manager_cleaner.nsi \
-              && mv "${{ env.appname }}_ConfigCleaner.exe" "./SignOutput/${{ env.filename }}_ConfigCleaner.exe" || echo "cleaner build skipped"
-          fi
-
-      - name: upload build outputs
-        # 直连派发（生成器站点维护期旁路）：仅 nosend=1 时把产物挂到 artifacts
-        if: ${{ always() && inputs.nosend == '1' && env.UPLOAD_ARTIFACT == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: hy-build-${{ env.filename }}-${{ github.run_id }}
-          path: |
-            ./SignOutput/*.exe
-            ./SignOutput/*.msi
-          if-no-files-found: warn
-          retention-days: 7
-
       - name: send file to rdgen server
-        if: ${{ env.rdgen == 'true' && inputs.nosend != '1' }}
+        if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 10
@@ -1099,12 +1043,6 @@ jobs:
             curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.msi" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
             if [ -f "./SignOutput/${{ env.filename }}_Setup.exe" ]; then
               curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}_Setup.exe" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
-            fi
-            if [ -f "./SignOutput/${{ env.filename }}_Uninstaller.exe" ]; then
-              curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}_Uninstaller.exe" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
-            fi
-            if [ -f "./SignOutput/${{ env.filename }}_ConfigCleaner.exe" ]; then
-              curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}_ConfigCleaner.exe" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
             fi
 
       - name: send file to api server
@@ -1120,12 +1058,6 @@ jobs:
             curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.msi" ${{ env.apiServer }}/api/save_custom_client || true
             if [ -f "./SignOutput/${{ env.filename }}_Setup.exe" ]; then
               curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}_Setup.exe" ${{ env.apiServer }}/api/save_custom_client || true
-            fi
-            if [ -f "./SignOutput/${{ env.filename }}_Uninstaller.exe" ]; then
-              curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}_Uninstaller.exe" ${{ env.apiServer }}/api/save_custom_client || true
-            fi
-            if [ -f "./SignOutput/${{ env.filename }}_ConfigCleaner.exe" ]; then
-              curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}_ConfigCleaner.exe" ${{ env.apiServer }}/api/save_custom_client || true
             fi
 
   cleanup:
