@@ -22,7 +22,7 @@ import 'package:flutter_hbb/desktop/pages/license_client.dart';
 
 /// 配色，与首页保持一致
 class _SC {
-  static const blue = Color(0xFF1B72D6);
+  static const blue = Color(0xFF2B7CF6);
   static const text = Color(0xFF333333);
   static const sub = Color(0xFF7A7A7A);
   static const line = Color(0xFFE7E7E7);
@@ -55,6 +55,8 @@ class _SettingsRouteState extends State<SettingsRoute> {
   String _lang = '';
   String _version = '';
   String _quality = 'balanced';
+  bool _fixedPwdOn = false;
+  final TextEditingController _fixedPwdCtrl = TextEditingController();
 
   /// UDP 打洞开关。RustDesk 侧键名固定为 enable-udp-punch，未写过时按「开」处理
   /// （服务端行为是「只有显式写 N 才关」）。
@@ -90,6 +92,10 @@ class _SettingsRouteState extends State<SettingsRoute> {
       if (mounted && q is String && q.isNotEmpty) setState(() => _quality = q);
     } catch (_) {}
     try {
+      final v = await bind.mainGetCommon(key: 'permanent-password-set');
+      if (mounted) setState(() => _fixedPwdOn = v == 'true');
+    } catch (_) {}
+    try {
       final v = await bind.mainGetUserDefaultOption(key: _kUdpPunch);
       final on = !(v is String && v.trim().toUpperCase() == 'N');
       if (mounted) setState(() => _udpPunch = on);
@@ -97,6 +103,30 @@ class _SettingsRouteState extends State<SettingsRoute> {
   }
 
   static const _kUdpPunch = 'enable-udp-punch';
+
+  Future<void> _setFixedPwdOn(bool on) async {
+    setState(() => _fixedPwdOn = on);
+    if (!on) {
+      _fixedPwdCtrl.clear();
+      try {
+        await bind.mainSetPermanentPasswordWithResult(password: '');
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _saveFixedPwd() async {
+    bool done = false;
+    try {
+      done = (await bind.mainSetPermanentPasswordWithResult(
+              password: _fixedPwdCtrl.text.trim())) =
+          true;
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(done ? '固定密码已更新' : '保存失败，请重试'),
+      duration: const Duration(seconds: 2),
+    ));
+  }
 
   Future<void> _setUdpPunch(bool on) async {
     setState(() => _udpPunch = on);
@@ -271,12 +301,30 @@ class _SettingsRouteState extends State<SettingsRoute> {
   List<Widget> _security() {
     return [
       _card('固定密码', [
+        _row(
+            '启用固定密码',
+            Switch(value: _fixedPwdOn, onChanged: _setFixedPwdOn)),
+        if (_fixedPwdOn) ...[
+          const SizedBox(height: 6),
+          TextField(
+            controller: _fixedPwdCtrl,
+            obscureText: true,
+            style: const TextStyle(fontSize: 13),
+            decoration: const InputDecoration(
+              isDense: true,
+              hintText: '输入自定义固定密码（留空保存 = 清除）',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _primaryBtn('保存固定密码', _saveFixedPwd),
+        ],
+        const SizedBox(height: 10),
         const Text(
-          '设置后，对方连接本机时必须输入这个密码。留空保存即清除。',
+          '开启后可自行设置密码；设置后，对方连接本机时必须输入这个密码。'
+          '留空保存即清除。',
           style: TextStyle(fontSize: 12.5, height: 1.65, color: _SC.sub),
         ),
-        const SizedBox(height: 14),
-        _primaryBtn('设置固定密码', _setPassword),
       ]),
       _card('提示', [
         const Text(
@@ -326,15 +374,6 @@ class _SettingsRouteState extends State<SettingsRoute> {
         _row('本机识别码',
             Text(id.isEmpty ? '-' : id,
                 style: const TextStyle(fontSize: 13, color: _SC.sub))),
-        // 2026-11-21：恢复官方网站入口（用户要求恢复所有隐藏项）
-        // 2026-11-25：官网此前误指向购买站 1t.8kub.cn，改为品牌官网 kOfficialUrl。
-        _row(
-            '官方网站',
-            InkWell(
-              onTap: () => openExternalUrl(kOfficialUrl),
-              child: const Text(kOfficialUrl,
-                  style: TextStyle(fontSize: 12.5, color: _SC.blue)),
-            )),
       ]),
       const Padding(
         padding: EdgeInsets.only(top: 4),
