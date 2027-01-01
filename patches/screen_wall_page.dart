@@ -1442,25 +1442,6 @@ class _ScreenWallPageState extends State<ScreenWallPage> {
             Text('输入屏幕墙档位或群控的授权码，开通后立即生效。',
                 style: TextStyle(fontSize: 13, color: _C.sub, height: 1.6)),
             const SizedBox(height: 8),
-            // 没买过的用户也要有明确出口，别只给一个输入框
-            InkWell(
-              onTap: () => Navigator.of(ctx).pop('buy'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('还没有授权码？',
-                        style: TextStyle(fontSize: 12.5, color: _C.sub)),
-                    Text('去商城购买 →',
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFF1B72D6),
-                            fontWeight: FontWeight.w500)),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 10),
             TextField(
               controller: ctrl,
@@ -1490,18 +1471,13 @@ class _ScreenWallPageState extends State<ScreenWallPage> {
         ],
       ),
     );
-    if (act == 'buy') {
-      if (!mounted) return;
-      await gotoShop(context, productId: productId);
-      return;
-    }
     if (act != 'ok') return;
     final code = ctrl.text.trim();
     if (code.isEmpty) {
       // 以前这里是静默 return，用户以为按钮坏了
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('请先填写附加包授权码；还没有码可点弹窗里的「去商城购买」'),
+          content: Text('请先填写附加包授权码'),
           duration: Duration(seconds: 3)));
       return;
     }
