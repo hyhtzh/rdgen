@@ -582,6 +582,7 @@ jobs:
       # https://github.com/flutter/flutter/issues/155685
       - name: Replace engine with rustdesk custom flutter engine
         run: |
+          $env:PATH = "$env:FLUTTER_ROOT\bin;" + $env:PATH
           flutter doctor -v
           flutter precache --windows
           $url = 'https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip'
