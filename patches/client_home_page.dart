@@ -2925,7 +2925,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: const [
+              children: [
                 Icon(Icons.sentiment_very_dissatisfied_outlined,
                     size: 34, color: Color(0xFF9E9E9E)),
                 SizedBox(height: 8),
