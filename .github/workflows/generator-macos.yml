@@ -160,6 +160,9 @@ jobs:
           python3 patch_default_view_only.py .
           grep -n "class ClientHomePage" flutter/lib/desktop/pages/client_home_page.dart
           grep -n "kPaidFeatures" flutter/lib/desktop/pages/license_client.dart
+          curl -sSL -o patch_sq_auth.py "$BASE/patch_sq_auth.py?nc=${{ github.run_id }}"
+          python3 patch_sq_auth.py .
+          grep -n "const kSqGroupKeys" flutter/lib/desktop/pages/license_client.dart
           echo "APPLY_CLIENT_UI_OK"
 
       - name: Unblock gen-client button on macOS (generate Windows agent)
