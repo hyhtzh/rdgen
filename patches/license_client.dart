@@ -1250,3 +1250,202 @@ class AgentReporter {
     } catch (_) {}
   }
 }
+
+
+// ============================================================
+// HyDesk 界面皮肤（5 套，一套安装包内切换，设置页即时生效）
+// 0 商务蓝 / 1 深色科技风 / 2 极简纯白 / 3 青绿商务 / 4 暖灰护眼
+// ============================================================
+class HySkinPalette {
+  final String name;
+  final Color appBg;
+  final Color surface;
+  final Color subtle;
+  final Color hover;
+  final Color inputBg;
+  final Color border;
+  final Color borderStrong;
+  final Color text;
+  final Color sub;
+  final Color muted;
+  final Color brand;
+  final Color brandSoft;
+  final Color green;
+  final Color greenSoft;
+  final Color teal;
+  final Color dark;
+  final Color warnBg;
+  final Color warnText;
+  final Color warnIcon;
+  final Color idCardBg;
+  final bool isDark;
+
+  const HySkinPalette({
+    required this.name,
+    required this.appBg,
+    required this.surface,
+    required this.subtle,
+    required this.hover,
+    required this.inputBg,
+    required this.border,
+    required this.borderStrong,
+    required this.text,
+    required this.sub,
+    required this.muted,
+    required this.brand,
+    required this.brandSoft,
+    required this.green,
+    required this.greenSoft,
+    required this.teal,
+    required this.dark,
+    required this.warnBg,
+    required this.warnText,
+    required this.warnIcon,
+    required this.idCardBg,
+    required this.isDark,
+  });
+}
+
+const hySkins = <HySkinPalette>[
+  HySkinPalette(
+    name: '商务蓝',
+    appBg: Color(0xFFF4F6FA),
+    surface: Color(0xFFFFFFFF),
+    subtle: Color(0xFFF0F3F8),
+    hover: Color(0xFFEAF1FD),
+    inputBg: Color(0xFFF7F9FC),
+    border: Color(0xFFE4E9F1),
+    borderStrong: Color(0xFFD3DBE8),
+    text: Color(0xFF1B2433),
+    sub: Color(0xFF5B6980),
+    muted: Color(0xFF93A0B4),
+    brand: Color(0xFF2B7CF6),
+    brandSoft: Color(0xFFE8F1FF),
+    green: Color(0xFF16A34A),
+    greenSoft: Color(0xFFE6F8ED),
+    teal: Color(0xFF0D9488),
+    dark: Color(0xFF1B2433),
+    warnBg: Color(0xFFFFF5E5),
+    warnText: Color(0xFFD97706),
+    warnIcon: Color(0xFFD97706),
+    idCardBg: Color(0xFFE8F1FF),
+    isDark: false,
+  ),
+  HySkinPalette(
+    name: '深色科技风',
+    appBg: Color(0xFF12161F),
+    surface: Color(0xFF1A202C),
+    subtle: Color(0xFF222A38),
+    hover: Color(0xFF253447),
+    inputBg: Color(0xFF151A24),
+    border: Color(0xFF2B3444),
+    borderStrong: Color(0xFF3A4659),
+    text: Color(0xFFEEF2F8),
+    sub: Color(0xFFA3B0C4),
+    muted: Color(0xFF6D7B91),
+    brand: Color(0xFF4B94FF),
+    brandSoft: Color(0xFF1C2E4A),
+    green: Color(0xFF34D399),
+    greenSoft: Color(0xFF14332C),
+    teal: Color(0xFF14B8A6),
+    dark: Color(0xFF334155),
+    warnBg: Color(0xFF3A2B16),
+    warnText: Color(0xFFFBBF24),
+    warnIcon: Color(0xFFFBBF24),
+    idCardBg: Color(0xFF1C2E4A),
+    isDark: true,
+  ),
+  HySkinPalette(
+    name: '极简纯白',
+    appBg: Color(0xFFFFFFFF),
+    surface: Color(0xFFFFFFFF),
+    subtle: Color(0xFFF5F5F5),
+    hover: Color(0xFFF0F0F0),
+    inputBg: Color(0xFFFAFAFA),
+    border: Color(0xFFE8E8E8),
+    borderStrong: Color(0xFFD0D0D0),
+    text: Color(0xFF111111),
+    sub: Color(0xFF666666),
+    muted: Color(0xFFA0A0A0),
+    brand: Color(0xFF1F2937),
+    brandSoft: Color(0xFFF0F1F3),
+    green: Color(0xFF15803D),
+    greenSoft: Color(0xFFECFDF3),
+    teal: Color(0xFF0F766E),
+    dark: Color(0xFF111111),
+    warnBg: Color(0xFFFFFBEB),
+    warnText: Color(0xFFB45309),
+    warnIcon: Color(0xFFB45309),
+    idCardBg: Color(0xFFF7F8FA),
+    isDark: false,
+  ),
+  HySkinPalette(
+    name: '青绿商务',
+    appBg: Color(0xFFEEF6F4),
+    surface: Color(0xFFFFFFFF),
+    subtle: Color(0xFFE3F0EC),
+    hover: Color(0xFFD8ECE6),
+    inputBg: Color(0xFFF4FAF8),
+    border: Color(0xFFD7E8E3),
+    borderStrong: Color(0xFFBFD9D2),
+    text: Color(0xFF152C29),
+    sub: Color(0xFF4D6A65),
+    muted: Color(0xFF89A39E),
+    brand: Color(0xFF0D9488),
+    brandSoft: Color(0xFFDFF3EF),
+    green: Color(0xFF16A34A),
+    greenSoft: Color(0xFFE6F8ED),
+    teal: Color(0xFF0F766E),
+    dark: Color(0xFF152C29),
+    warnBg: Color(0xFFFFF5E5),
+    warnText: Color(0xFFD97706),
+    warnIcon: Color(0xFFD97706),
+    idCardBg: Color(0xFFDFF3EF),
+    isDark: false,
+  ),
+  HySkinPalette(
+    name: '暖灰护眼',
+    appBg: Color(0xFFF2EFE9),
+    surface: Color(0xFFFAF8F4),
+    subtle: Color(0xFFEAE5DC),
+    hover: Color(0xFFE6E0D4),
+    inputBg: Color(0xFFF5F1EA),
+    border: Color(0xFFDDD6CA),
+    borderStrong: Color(0xFFC9BFAF),
+    text: Color(0xFF2E2A24),
+    sub: Color(0xFF6B6358),
+    muted: Color(0xFF9A9184),
+    brand: Color(0xFF2E5EA8),
+    brandSoft: Color(0xFFE4EAF4),
+    green: Color(0xFF2E7D52),
+    greenSoft: Color(0xFFE3EFE7),
+    teal: Color(0xFF2A7E79),
+    dark: Color(0xFF2E2A24),
+    warnBg: Color(0xFFFBF0DD),
+    warnText: Color(0xFFB87824),
+    warnIcon: Color(0xFFB87824),
+    idCardBg: Color(0xFFE8EDF5),
+    isDark: false,
+  ),
+];
+
+final ValueNotifier<int> hySkinNotifier = ValueNotifier<int>(0);
+
+HySkinPalette get hySkin =>
+    hySkins[hySkinNotifier.value.clamp(0, hySkins.length - 1)];
+
+Future<void> hyLoadSkin() async {
+  try {
+    final v = await bind.mainGetUserDefaultOption(key: 'hy-skin');
+    final i = int.tryParse(v ?? '') ?? 0;
+    hySkinNotifier.value = i.clamp(0, hySkins.length - 1);
+  } catch (_) {}
+}
+
+Future<void> hySetSkin(int index) async {
+  final i = index.clamp(0, hySkins.length - 1);
+  hySkinNotifier.value = i;
+  try {
+    await bind.mainSetUserDefaultOption(key: 'hy-skin', value: '$i');
+  } catch (_) {}
+}
