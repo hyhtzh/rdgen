@@ -63,18 +63,24 @@ const kAgentPkgNamePro = 'DevicesFlowUserSvc_Pro_Setup.exe';
 /// 设计稿取色
 class _C {
   static const blue = Color(0xFF2B7CF6);
+  static const blueSoft = Color(0xFFE8F1FF);
+  static const inputBg = Color(0xFFF7F9FC);
+  static const borderStrong = Color(0xFFD3DBE8);
   static const red = Color(0xFFE23B3B);
-  static const teal = Color(0xFF12A0A8);
+  static const teal = Color(0xFF0D9488);
   static const green = Color(0xFF16A34A);
-  static const dark = Color(0xFF334155);
-  static const text = Color(0xFF333333);
-  static const sub = Color(0xFF7A7A7A);
-  static const line = Color(0xFFE7E7E7);
-  static const warnBg = Color(0xFFFFF8E1);
-  static const warnText = Color(0xFF6B5900);
-  static const warnIcon = Color(0xFFB79A2E);
+  static const greenSoft = Color(0xFFE6F8ED);
+  static const dark = Color(0xFF1B2433);
+  static const text = Color(0xFF1B2433);
+  static const sub = Color(0xFF5B6980);
+  static const muted = Color(0xFF93A0B4);
+  static const line = Color(0xFFE4E9F1);
+  static const appBg = Color(0xFFF4F6FA);
+  static const warnBg = Color(0xFFFFF5E5);
+  static const warnText = Color(0xFFD97706);
+  static const warnIcon = Color(0xFFD97706);
   static const titleBg = Color(0xFFFFFFFF);
-  static const hover = Color(0xFFF5F8FD);
+  static const hover = Color(0xFFEAF1FD);
 }
 
 
@@ -90,7 +96,7 @@ class _C {
 /// 原生只区分在线/离线，这里也回到同样口径；有没有存密码用文字说明，
 /// 不再拿颜色表达。
 Color peerStatusColor(Peer p) =>
-    p.online ? const Color(0xFF3DBE5B) : const Color(0xFFE23B3B);
+    p.online ? const Color(0xFF16A34A) : const Color(0xFF93A0B4);
 
 /// 在线状态探针（照搬原生的驱动方式）。
 ///
@@ -196,12 +202,13 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   int _apiOk = 1;
   Timer? _netProbe;
   int _tab = 1; // 0 最近, 1 收藏, 2 地址簿
-  bool _grid = true; // 2026-11-21：默认网格视图（用户要求）
+  bool _grid = false; // 设计稿默认列表视图，工具条可切换网格
 
   /// 文件传输宿主是否展开（宿主常驻 Stack，收起时传输继续跑）
   bool _ftOpen = false;
   bool _asc = true;
   bool _showSearch = true;
+  bool _isFullScreen = false;
   // 批量模式：勾选多台设备一次性加入屏幕墙（最近/收藏页）
   bool _batch = false;
   final Set<String> _batchSel = {};
@@ -1789,12 +1796,15 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                 _buildToolbar(),
                 if (_showSearch) _buildSearchRow(),
                 Expanded(
-                  child: _tab == 2
-                      ? AddressBookView(
-                          query: _searchController.text,
-                          onConnect: (id) => _connectFromAddressBook(id),
-                        )
-                      : _buildPeerArea(),
+                  child: Container(
+                    color: _C.appBg,
+                    child: _tab == 2
+                        ? AddressBookView(
+                            query: _searchController.text,
+                            onConnect: (id) => _connectFromAddressBook(id),
+                          )
+                        : _buildPeerArea(),
+                  ),
                 ),
                 if (_batch && _tab != 2 && _batchSel.isNotEmpty) _batchBar(),
                 _buildStatusBar(),
@@ -1832,33 +1842,59 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       },
       onDoubleTap: _toggleMaximize,
       child: Container(
-        height: 32,
+        height: 40,
         color: _C.titleBg,
         child: Row(
           children: [
-            const SizedBox(width: 10),
-            // 品牌图标（内嵌 PNG）。以前这里是 Icons.desktop_windows 的蓝方块
+            const SizedBox(width: 14),
             ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: brandLogo(16),
+              borderRadius: BorderRadius.circular(6),
+              child: brandLogo(22),
             ),
             const SizedBox(width: 8),
             Text(appName,
-                style: const TextStyle(fontSize: 12, color: _C.text)),
+                style: const TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600, color: _C.text)),
+            const SizedBox(width: 10),
+            Container(width: 1, height: 16, color: _C.line),
+            const SizedBox(width: 10),
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: _C.green,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text('管理端',
+                style: TextStyle(fontSize: 12, color: _C.sub)),
             const Spacer(),
-            _winButton(Icons.remove, () async {
-              try {
-                await windowManager.minimize();
-              } catch (_) {}
-            }, tooltip: '最小化'),
+            _winButton(Icons.nightlight_round,
+                () => showToast('当前为浅色主题'),
+                size: 15, tooltip: '主题'),
+            _winButton(
+                _isFullScreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                _toggleFullScreen,
+                size: 15,
+                tooltip: '全屏'),
             _winButton(Icons.crop_square, _toggleMaximize,
-                size: 12, tooltip: '最大化 / 还原'),
-            _winButton(Icons.close, _closeWindow, tooltip: '关闭到托盘'),
-            const SizedBox(width: 4),
+                size: 13, tooltip: '最大化 / 还原'),
+            _winButton(Icons.close, _closeWindow,
+                size: 16, tooltip: '关闭到托盘'),
+            const SizedBox(width: 8),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _toggleFullScreen() async {
+    try {
+      _isFullScreen = !_isFullScreen;
+      await windowManager.setFullScreen(_isFullScreen);
+      if (mounted) setState(() {});
+    } catch (_) {}
   }
 
   Future<void> _toggleMaximize() async {
@@ -1878,7 +1914,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       height: 28,
       child: InkWell(
         onTap: onTap,
-        child: Icon(icon, size: size, color: const Color(0xFF616161)),
+        borderRadius: BorderRadius.circular(7),
+        child: Icon(icon, size: size, color: _C.sub),
       ),
     );
     if (tooltip == null) return btn;
@@ -1892,13 +1929,17 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   // ---------------- 顶部信息 + 连接区 ----------------
 
   Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+    return Container(
+      decoration: const BoxDecoration(
+        color: _C.titleBg,
+        border: Border(bottom: BorderSide(color: _C.line)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: 330, child: _buildLocalInfo()),
-          const SizedBox(width: 44),
+          const SizedBox(width: 32),
           Expanded(child: _buildConnectPane()),
         ],
       ),
@@ -1910,7 +1951,6 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 6),
         _buildLocalIdCard(),
         const SizedBox(height: 10),
         _buildLicenseCard(),
@@ -1927,9 +1967,9 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         final pwd = _localPwd;
         return Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF4F8FE),
+            color: _C.blueSoft,
             border: Border.all(color: _C.line),
             borderRadius: BorderRadius.circular(8),
           ),
@@ -1942,21 +1982,28 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               SelectableText(
                 formatAbId(id),
                 style: const TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w600, color: _C.blue),
+                    fontSize: 19,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.1,
+                    color: _C.blue),
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
                   const Text('验证码 ',
-                      style: TextStyle(fontSize: 11.5, color: _C.sub)),
+                      style: TextStyle(fontSize: 12, color: _C.sub)),
                   SelectableText(pwd,
-                      style: const TextStyle(
-                          fontSize: 13, color: _C.dark)),
+                      style: const TextStyle(fontSize: 13, color: _C.text)),
                   const Spacer(),
-                  IconButton(
-                    tooltip: '刷新验证码',
-                    icon: const Icon(Icons.refresh, size: 16, color: _C.blue),
-                    onPressed: _refreshPwd,
+                  SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: InkWell(
+                      onTap: _refreshPwd,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Icon(Icons.refresh,
+                          size: 15, color: _C.blue),
+                    ),
                   ),
                 ],
               ),
@@ -1992,21 +2039,16 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
-                color: const Color(0xFFEDF7EE),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFCDEBD4)),
+                color: _C.greenSoft,
+                borderRadius: BorderRadius.circular(8),
+                border: const Border(
+                    left: BorderSide(color: _C.green, width: 4),
+                    top: BorderSide(color: _C.line),
+                    right: BorderSide(color: _C.line),
+                    bottom: BorderSide(color: _C.line)),
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 4,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2FA45C),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2014,16 +2056,16 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                         Row(
                           children: [
                             const Icon(Icons.verified_outlined,
-                                size: 15, color: Color(0xFF2FA45C)),
+                                size: 15, color: _C.green),
                             const SizedBox(width: 5),
                             Flexible(
                               child: Text('$plan · $dayTxt',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0xFF1E6B3C),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: _C.green,
                                       fontFamilyFallback: _cnFonts)),
                             ),
                           ],
@@ -2033,8 +2075,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF5C8A67),
+                                fontSize: 11.5,
+                                color: _C.sub,
                                 fontFamilyFallback: _cnFonts)),
                       ],
                     ),
@@ -2045,13 +2087,13 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFCDEBD4)),
+                      border: Border.all(color: _C.line),
                     ),
                     child: const Text('详情',
                         style: TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFF2FA45C),
-                            fontWeight: FontWeight.w500)),
+                            fontSize: 12,
+                            color: _C.green,
+                            fontWeight: FontWeight.w600)),
                   ),
                 ],
               ),
@@ -2084,7 +2126,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             const Text(
               '控制远程桌面',
               style: TextStyle(
-                fontSize: 19,
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
                 color: _C.text,
               ),
@@ -2095,7 +2137,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         _buildIdField(),
         const SizedBox(height: 12),
         _buildButtonRow(),
-        const SizedBox(height: 12),
+        const SizedBox(height: 11),
         _buildWarning(),
       ],
     );
@@ -2104,13 +2146,13 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Widget _buildIdField() {
     final focus = _idFocusNode.hasFocus;
     return Container(
-      height: 42,
+      height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _C.inputBg,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: focus ? _C.blue : const Color(0xFFD8D8D8),
+          color: focus ? _C.blue : _C.borderStrong,
           width: 1.4,
         ),
       ),
@@ -2119,13 +2161,13 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           controller: _idController,
           focusNode: _idFocusNode,
           style: const TextStyle(
-              fontSize: 17, letterSpacing: 1.2, color: _C.text),
+              fontSize: 16, letterSpacing: 1.0, color: _C.text),
           decoration: const InputDecoration(
             isDense: true,
             border: InputBorder.none,
             hintText: '输入远程识别码',
             hintStyle: TextStyle(
-                fontSize: 15, letterSpacing: 0, color: Color(0xFFB5B5B5)),
+                fontSize: 14, letterSpacing: 0, color: _C.muted),
           ),
           onSubmitted: (_) => _doConnect(),
           onChanged: (_) => setState(() {}),
@@ -2137,30 +2179,48 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Widget _buildButtonRow() {
     return Row(
       children: [
-        Expanded(flex: 88, child: _solidButton('屏幕墙', _C.blue, _openWall)),
+        Expanded(flex: 90, child: _outlineButton('屏幕墙', _openWall)),
         const SizedBox(width: 8),
-        Expanded(flex: 76, child: _solidButton('查看', _C.teal, _connectViewOnly)),
+        Expanded(flex: 95, child: _solidButton('查看', _C.teal, _connectViewOnly)),
         const SizedBox(width: 8),
-        Expanded(flex: 76, child: _solidButton('控制', _C.green, _doConnect)),
+        Expanded(flex: 95, child: _solidButton('控制', _C.green, _doConnect)),
         const SizedBox(width: 8),
-        SizedBox(width: 44, height: 40, child: _buildMoreButton()),
+        SizedBox(width: 44, height: 38, child: _buildMoreButton()),
       ],
     );
   }
 
   Widget _solidButton(String label, Color color, VoidCallback onTap) {
     return SizedBox(
-      height: 40,
+      height: 38,
       child: TextButton(
         onPressed: onTap,
         style: TextButton.styleFrom(
           backgroundColor: color,
           foregroundColor: Colors.white,
           padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
         child: Text(label,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+
+  Widget _outlineButton(String label, VoidCallback onTap) {
+    return SizedBox(
+      height: 38,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          backgroundColor: _C.titleBg,
+          foregroundColor: _C.text,
+          padding: EdgeInsets.zero,
+          side: BorderSide(color: _C.borderStrong),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        child: Text(label,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
       ),
     );
   }
@@ -2207,7 +2267,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           borderRadius: BorderRadius.circular(6),
         ),
         child: const Icon(Icons.keyboard_arrow_down,
-            size: 20, color: Colors.white),
+            size: 20, color: _C.titleBg),
       ),
     );
   }
@@ -2215,10 +2275,10 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Widget _buildWarning() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+      padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
       decoration: BoxDecoration(
         color: _C.warnBg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2234,8 +2294,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               '温馨提醒：本软件仅用于本人拥有所有权或已获得设备所有者明确许可的设备。'
               '未经授权远程控制、监视他人电脑属于违法犯罪行为，一切违规使用后果由使用者自行承担。',
               style: TextStyle(
-                fontSize: 12,
-                height: 1.65,
+                fontSize: 11.5,
+                height: 1.6,
                 // Windows 中文只有常规/Light 两档字形，w300 配上雅黑 Light 才是真的细，
                 // 只写 w300 会回退到常规，看起来仍然偏粗。
                 fontWeight: FontWeight.w300,
@@ -2270,44 +2330,57 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           _plainToolIcon(Icons.campaign_outlined, '群发文件', _groupSend),
           _plainToolIcon(Icons.settings_outlined, '设置', _openSettings),
           const Spacer(),
-          if (_tab == 2) ...[
-            _plainToolIcon(Icons.add, '添加设备', _addAddressEntry),
-            _plainToolIcon(Icons.post_add, '批量添加地址簿', _showBatchAbDialog),
-            _plainToolIcon(Icons.search, '搜索', () {
-              setState(() => _showSearch = !_showSearch);
-            }, active: _showSearch),
-          ] else ...[
-            _plainToolIcon(
-              Icons.search,
-              '搜索',
-              () => setState(() => _showSearch = !_showSearch),
-              active: _showSearch,
+          if (_tab == 2)
+            _headToolIcon(Icons.add, '添加设备', _addAddressEntry)
+          else
+            PopupMenuButton<String>(
+              tooltip: '更多操作',
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.add, size: 18, color: _C.sub),
+              onSelected: (v) {
+                switch (v) {
+                  case 'addfav':
+                    _showBatchFavDialog();
+                    break;
+                  case 'refresh':
+                    bind.mainLoadFavPeers();
+                    bind.mainLoadRecentPeers();
+                    _refreshLocalId();
+                    break;
+                  case 'grid':
+                    setState(() => _grid = !_grid);
+                    break;
+                  case 'asc':
+                    setState(() => _asc = !_asc);
+                    break;
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                    value: 'addfav', height: 36, child: Text('批量添加收藏')),
+                const PopupMenuItem(
+                    value: 'refresh', height: 36, child: Text('刷新')),
+                PopupMenuItem(
+                    value: 'grid',
+                    height: 36,
+                    child: Text(_grid ? '网格视图' : '列表视图')),
+                PopupMenuItem(
+                    value: 'asc',
+                    height: 36,
+                    child: Text(_asc ? '倒序排列' : '正序排列')),
+              ],
             ),
-            _plainToolIcon(Icons.post_add, '批量添加收藏', _showBatchFavDialog),
-            _plainToolIcon(Icons.playlist_add_check, '批量', () {
+          if (_tab == 2)
+            _headToolIcon(Icons.post_add, '批量添加地址簿', _showBatchAbDialog)
+          else
+            _headToolIcon(Icons.playlist_add_check, '批量', () {
               setState(() {
                 _batch = !_batch;
                 _batchSel.clear();
               });
             }, active: _batch),
-            _plainToolIcon(Icons.refresh, '刷新', () {
-              bind.mainLoadFavPeers();
-              bind.mainLoadRecentPeers();
-              _refreshLocalId();
-            }),
-            _plainToolIcon(
-              _grid ? Icons.view_list_rounded : Icons.grid_on_rounded,
-              _grid ? '列表' : '网格',
-              () => setState(() => _grid = !_grid),
-              active: _grid,
-            ),
-            _plainToolIcon(
-              Icons.swap_vert,
-              _asc ? '倒序' : '正序',
-              () => setState(() => _asc = !_asc),
-              active: !_asc,
-            ),
-          ],
+          const SizedBox(width: 4),
+          _searchToolButton(),
         ],
       ),
     );
@@ -2336,8 +2409,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           }
         },
         child: Container(
-          width: 38,
           height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
@@ -2346,7 +2419,18 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               ),
             ),
           ),
-          child: Icon(icon, size: 19, color: active ? _C.text : _C.sub),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: active ? _C.blue : _C.sub),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: active ? _C.blue : _C.sub)),
+            ],
+          ),
         ),
       ),
     );
@@ -2368,6 +2452,45 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     );
   }
 
+  Widget _headToolIcon(IconData icon, String label, VoidCallback onTap,
+      {bool active = false}) {
+    return Tooltip(
+      message: label,
+      waitDuration: const Duration(milliseconds: 400),
+      child: SizedBox(
+        width: 34,
+        height: 44,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: Icon(icon, size: 17, color: active ? _C.blue : _C.sub),
+        ),
+      ),
+    );
+  }
+
+  Widget _searchToolButton() {
+    return Tooltip(
+      message: '搜索',
+      waitDuration: const Duration(milliseconds: 400),
+      child: InkWell(
+        onTap: () => setState(() => _showSearch = !_showSearch),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 32,
+          height: 30,
+          decoration: BoxDecoration(
+            color: _showSearch ? _C.blue : _C.blueSoft,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(Icons.search,
+              size: 17,
+              color: _showSearch ? Colors.white : _C.blue),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchRow() {
     return Container(
       height: 38,
@@ -2377,17 +2500,17 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       ),
       child: Row(
         children: [
-          const Icon(Icons.search, size: 16, color: Color(0xFFB0B0B0)),
+          const Icon(Icons.search, size: 16, color: _C.muted),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: _searchController,
-              style: const TextStyle(fontSize: 13, color: _C.text),
+              style: const TextStyle(fontSize: 12.5, color: _C.text),
               decoration: const InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
-                hintText: '搜索',
-                hintStyle: TextStyle(fontSize: 13, color: Color(0xFFB0B0B0)),
+                hintText: '搜索设备名称或识别码',
+                hintStyle: TextStyle(fontSize: 12.5, color: _C.muted),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -2814,8 +2937,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       separatorBuilder: (_, __) => Divider(
           height: 1,
           thickness: 1,
-          color: const Color(0xFFF2F2F2),
-          indent: _batch ? 84 : 74),
+          color: _C.line,
+          indent: _batch ? 84 : 68),
       itemBuilder: (context, i) => _peerRow(list[i]),
     );
   }
@@ -2837,6 +2960,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       hoverColor: _C.hover,
       child: Container(
         height: 62,
+        color: _C.titleBg,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
@@ -2851,8 +2975,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               ),
               const SizedBox(width: 4),
             ],
-            _avatar(p, size: 44),
-            const SizedBox(width: 14),
+            _avatar(p, size: 40),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -2892,8 +3016,8 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
                               color: _C.text),
                         ),
                       ),
@@ -2904,12 +3028,12 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     _subLineOf(p),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: _C.sub),
+                    style: const TextStyle(fontSize: 11.5, color: _C.sub),
                   ),
                 ],
               ),
             ),
-            _favStar(p, size: 19),
+            _favStar(p, size: 18),
             const SizedBox(width: 2),
             SizedBox(
               width: 32,
@@ -3213,6 +3337,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: const BoxDecoration(
+            color: _C.titleBg,
             border: Border(top: BorderSide(color: _C.line)),
           ),
           child: Row(
@@ -3229,7 +3354,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               Text(
                 text,
                 style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12,
                     height: 1.3,
                     color: _C.sub,
                     fontFamilyFallback: _cnFonts),
