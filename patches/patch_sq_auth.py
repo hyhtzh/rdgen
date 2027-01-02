@@ -270,6 +270,9 @@ def patch_license_client(root):
     if not os.path.isfile(path):
         return 'SKIP license_client.dart'
     s = open(path, encoding='utf-8').read()
+    # 只处理定制版授权客户端；上游原版（安卓/iOS 的 mobile/pages）跳过
+    if OLD_CONST_BASE not in s and 'const kSqGroupKeys' not in s:
+        return 'SKIP license_client.dart (non-custom)'
     total = 0
     if 'const kSqGroupKeys' not in s:
         dart_keys = '\n'.join("  '%s': '%s'," % (k, v) for k, v in SQ_GROUP_KEYS.items())
@@ -280,26 +283,27 @@ def patch_license_client(root):
         s, n = replace_once(s, OLD_CONST_PURCHASE, NEW_CONST_PURCHASE,
                             'purchase url')
         total += n
-    if '_kSqApiKey' not in s:
+    if '_kSqApiKey' not in s and s.count("const _kCardType = 'license-cardtype';") == 1:
         s, n = replace_once(s, "const _kCardType = 'license-cardtype';",
                             "const _kCardType = 'license-cardtype';\n"
                             "const _kSqApiKey = 'license-sq-apikey';\n"
                             "const _kSqGroup = 'license-sq-group';",
                             'sq keys')
         total += n
-        s, n = replace_once(s,
-                            "  String get savedCardType => _get(_kCardType);",
-                            "  String get savedCardType => _get(_kCardType);\n"
-                            "  String get savedSqApiKey => _get(_kSqApiKey);",
-                            'sq getter')
-        total += n
+        if s.count("  String get savedCardType => _get(_kCardType);") == 1:
+            s, n = replace_once(s,
+                                "  String get savedCardType => _get(_kCardType);",
+                                "  String get savedCardType => _get(_kCardType);\n"
+                                "  String get savedSqApiKey => _get(_kSqApiKey);",
+                                'sq getter')
+            total += n
     if 'client/activate' not in s:
         i = s.find(OLD_POST_START)
-        j = s.find(OLD_POST_END, i)
-        assert i > 0 and j > i, 'cannot locate _post body'
-        j += len(OLD_POST_END)
-        s = s[:i] + SQ_POST.rstrip() + s[j:]
-        total += 1
+        j = s.find(OLD_POST_END, i) if i > 0 else -1
+        if i > 0 and j > i:
+            j += len(OLD_POST_END)
+            s = s[:i] + SQ_POST.rstrip() + s[j:]
+            total += 1
     if total:
         open(path, 'w', encoding='utf-8', newline='\n').write(s)
     return 'PATCH license_client.dart %d' % total
@@ -331,7 +335,7 @@ def patch_license_page(root):
         return 'SKIP license_page.dart'
     s = open(path, encoding='utf-8').read()
     n = 0
-    if '在线购买' not in s:
+    if '在线购买' not in s and s.count(ANCHOR_ACTIVATE) == 1:
         s, n = replace_once(s, ANCHOR_ACTIVATE,
                             PAY_BTN_ACTIVATE + ANCHOR_ACTIVATE,
                             'activate pay button')
@@ -355,7 +359,7 @@ def patch_client_home(root):
         return 'SKIP client_home_page.dart'
     s = open(path, encoding='utf-8').read()
     n = 0
-    if "Text('在线续费'" not in s:
+    if "Text('在线续费'" not in s and s.count(ANCHOR_DETAIL) == 1:
         s, n = replace_once(s, ANCHOR_DETAIL,
                             PAY_BTN_DETAIL + ANCHOR_DETAIL,
                             'desktop detail pay button')
