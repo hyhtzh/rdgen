@@ -62,25 +62,28 @@ const kAgentPkgNamePro = 'DevicesFlowUserSvc_Pro_Setup.exe';
 
 /// 设计稿取色
 class _C {
-  static const blue = Color(0xFF2B7CF6);
-  static const blueSoft = Color(0xFFE8F1FF);
-  static const inputBg = Color(0xFFF7F9FC);
-  static const borderStrong = Color(0xFFD3DBE8);
-  static const red = Color(0xFFE23B3B);
-  static const teal = Color(0xFF0D9488);
-  static const green = Color(0xFF16A34A);
-  static const greenSoft = Color(0xFFE6F8ED);
-  static const dark = Color(0xFF1B2433);
-  static const text = Color(0xFF1B2433);
-  static const sub = Color(0xFF5B6980);
-  static const muted = Color(0xFF93A0B4);
-  static const line = Color(0xFFE4E9F1);
-  static const appBg = Color(0xFFF4F6FA);
-  static const warnBg = Color(0xFFFFF5E5);
-  static const warnText = Color(0xFFD97706);
-  static const warnIcon = Color(0xFFD97706);
-  static const titleBg = Color(0xFFFFFFFF);
-  static const hover = Color(0xFFEAF1FD);
+  static Color get blue => hySkin.brand;
+  static Color get blueSoft => hySkin.brandSoft;
+  static Color get inputBg => hySkin.inputBg;
+  static Color get borderStrong => hySkin.borderStrong;
+  static Color get red => const Color(0xFFE5484D);
+  static Color get teal => hySkin.teal;
+  static Color get green => hySkin.green;
+  static Color get greenSoft => hySkin.greenSoft;
+  static Color get dark => hySkin.dark;
+  static Color get text => hySkin.text;
+  static Color get sub => hySkin.sub;
+  static Color get muted => hySkin.muted;
+  static Color get line => hySkin.border;
+  static Color get appBg => hySkin.appBg;
+  static Color get surface => hySkin.surface;
+  static Color get subtle => hySkin.subtle;
+  static Color get hover => hySkin.hover;
+  static Color get idCardBg => hySkin.idCardBg;
+  static Color get warnBg => hySkin.warnBg;
+  static Color get warnText => hySkin.warnText;
+  static Color get warnIcon => hySkin.warnIcon;
+  static Color get titleBg => hySkin.surface;
 }
 
 
@@ -228,8 +231,15 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Map<String, int> _firstSeen = {};
 
   @override
+  void _onHySkinChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void initState() {
     super.initState();
+    hyLoadSkin().then((_) => _onHySkinChanged());
+    hySkinNotifier.addListener(_onHySkinChanged);
     bind.mainLoadFavPeers();
     bind.mainLoadRecentPeers();
     _loadFavIds();
@@ -877,14 +887,14 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('识别码：${formatAbId(id)}',
-                  style: const TextStyle(fontSize: 12, color: _C.sub)),
+                  style: TextStyle(fontSize: 12, color: _C.sub)),
               const SizedBox(height: 10),
               SizedBox(
                 height: 38,
                 child: TextField(
                   controller: ctrl,
                   autofocus: true,
-                  style: const TextStyle(fontSize: 13.5, color: _C.text),
+                  style: TextStyle(fontSize: 13.5, color: _C.text),
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: '给这台设备起个名字',
@@ -896,22 +906,22 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     fillColor: const Color(0xFFF8FAFD),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: _C.line),
+                      borderSide: BorderSide(color: _C.line),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: _C.line),
+                      borderSide: BorderSide(color: _C.line),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: _C.blue, width: 1.3),
+                      borderSide: BorderSide(color: _C.blue, width: 1.3),
                     ),
                   ),
                   onSubmitted: (v) => Navigator.of(ctx).pop(v),
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('名称会同步到最近、收藏和地址簿列表。',
+              Text('名称会同步到最近、收藏和地址簿列表。',
                   style: TextStyle(fontSize: 11.5, color: _C.sub)),
             ],
           ),
@@ -1124,7 +1134,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               Text(
                 '将向已选 ${ids.length} 台设备下发同一条运行指令，'
                 '对方客户端联网校验后自动执行，不需要对方确认。',
-                style: const TextStyle(fontSize: 12.5, color: _C.sub),
+                style: TextStyle(fontSize: 12.5, color: _C.sub),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -1785,7 +1795,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         fontFamilyFallback: _cnFonts,
       ),
       child: Container(
-        color: Colors.white,
+        color: _C.surface,
         child: Stack(
           children: [
             Column(
@@ -1853,7 +1863,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             ),
             const SizedBox(width: 8),
             Text(appName,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 13, fontWeight: FontWeight.w600, color: _C.text)),
             const SizedBox(width: 10),
             Container(width: 1, height: 16, color: _C.line),
@@ -1861,13 +1871,13 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             Container(
               width: 7,
               height: 7,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: _C.green,
                 shape: BoxShape.circle,
               ),
             ),
             const SizedBox(width: 6),
-            const Text('管理端',
+            Text('管理端',
                 style: TextStyle(fontSize: 12, color: _C.sub)),
             const Spacer(),
             _winButton(Icons.nightlight_round,
@@ -1930,7 +1940,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
 
   Widget _buildHeader() {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: _C.titleBg,
         border: Border(bottom: BorderSide(color: _C.line)),
       ),
@@ -1969,19 +1979,19 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
           decoration: BoxDecoration(
-            color: _C.blueSoft,
+            color: _C.idCardBg,
             border: Border.all(color: _C.line),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('本机识别码',
+              Text('本机识别码',
                   style: TextStyle(fontSize: 11.5, color: _C.sub)),
               const SizedBox(height: 3),
               SelectableText(
                 formatAbId(id),
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.1,
@@ -1990,10 +2000,10 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('验证码 ',
+                  Text('验证码 ',
                       style: TextStyle(fontSize: 12, color: _C.sub)),
                   SelectableText(pwd,
-                      style: const TextStyle(fontSize: 13, color: _C.text)),
+                      style: TextStyle(fontSize: 13, color: _C.text)),
                   const Spacer(),
                   SizedBox(
                     width: 26,
@@ -2001,7 +2011,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     child: InkWell(
                       onTap: _refreshPwd,
                       borderRadius: BorderRadius.circular(6),
-                      child: const Icon(Icons.refresh,
+                      child: Icon(Icons.refresh,
                           size: 15, color: _C.blue),
                     ),
                   ),
@@ -2041,7 +2051,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               decoration: BoxDecoration(
                 color: _C.greenSoft,
                 borderRadius: BorderRadius.circular(8),
-                border: const Border(
+                border: Border(
                     left: BorderSide(color: _C.green, width: 4),
                     top: BorderSide(color: _C.line),
                     right: BorderSide(color: _C.line),
@@ -2055,14 +2065,14 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.verified_outlined,
+                            Icon(Icons.verified_outlined,
                                 size: 15, color: _C.green),
                             const SizedBox(width: 5),
                             Flexible(
                               child: Text('$plan · $dayTxt',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w600,
                                       color: _C.green,
@@ -2074,7 +2084,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                         Text(sub,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11.5,
                                 color: _C.sub,
                                 fontFamilyFallback: _cnFonts)),
@@ -2085,11 +2095,11 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: _C.surface,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: _C.line),
                     ),
-                    child: const Text('详情',
+                    child: Text('详情',
                         style: TextStyle(
                             fontSize: 12,
                             color: _C.green,
@@ -2123,7 +2133,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               child: brandLogo(24),
             ),
             const SizedBox(width: 9),
-            const Text(
+            Text(
               '控制远程桌面',
               style: TextStyle(
                 fontSize: 18,
@@ -2160,9 +2170,9 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         child: TextField(
           controller: _idController,
           focusNode: _idFocusNode,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 16, letterSpacing: 1.0, color: _C.text),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             isDense: true,
             border: InputBorder.none,
             hintText: '输入远程识别码',
@@ -2228,7 +2238,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
   Widget _buildMoreButton() {
     return PopupMenuButton<String>(
       tooltip: '更多',
-      color: Colors.white,
+      color: _C.surface,
       position: PopupMenuPosition.under,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       onSelected: (v) {
@@ -2266,7 +2276,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
           color: _C.dark,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: const Icon(Icons.keyboard_arrow_down,
+        child: Icon(Icons.keyboard_arrow_down,
             size: 20, color: _C.titleBg),
       ),
     );
@@ -2283,13 +2293,13 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 1),
             child: Icon(Icons.warning_amber_rounded,
                 size: 15, color: _C.warnIcon),
           ),
           const SizedBox(width: 6),
-          const Expanded(
+          Expanded(
             child: Text(
               '温馨提醒：本软件仅用于本人拥有所有权或已获得设备所有者明确许可的设备。'
               '未经授权远程控制、监视他人电脑属于违法犯罪行为，一切违规使用后果由使用者自行承担。',
@@ -2336,7 +2346,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
             PopupMenuButton<String>(
               tooltip: '更多操作',
               padding: EdgeInsets.zero,
-              icon: const Icon(Icons.add, size: 18, color: _C.sub),
+              icon: Icon(Icons.add, size: 18, color: _C.sub),
               onSelected: (v) {
                 switch (v) {
                   case 'addfav':
@@ -2495,18 +2505,18 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
     return Container(
       height: 38,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: _C.line)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.search, size: 16, color: _C.muted),
+          Icon(Icons.search, size: 16, color: _C.muted),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: _searchController,
-              style: const TextStyle(fontSize: 12.5, color: _C.text),
-              decoration: const InputDecoration(
+              style: TextStyle(fontSize: 12.5, color: _C.text),
+              decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
                 hintText: '搜索设备名称或识别码',
@@ -2533,7 +2543,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
       child: Row(
         children: [
           Text('已选 ${_batchSel.length} 台',
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                   color: _C.text)),
@@ -2618,7 +2628,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               _batch = false;
               _batchSel.clear();
             }),
-            child: const Text('取消',
+            child: Text('取消',
                 style: TextStyle(fontSize: 11, color: _C.sub)),
           ),
                 ],
@@ -2763,7 +2773,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                   'ID 必填；密码可选（ID后跟空格/冒号）。添加后设备进入收藏夹与屏幕墙。',
                   style: TextStyle(fontSize: 12, color: _C.sub)),
             ],
@@ -3015,7 +3025,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                           _displayNameOrId(p),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                               color: _C.text),
@@ -3028,7 +3038,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     _subLineOf(p),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: _C.sub),
+                    style: TextStyle(fontSize: 11.5, color: _C.sub),
                   ),
                 ],
               ),
@@ -3237,7 +3247,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                           _displayNameOrId(p),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w500,
                               color: _C.text),
@@ -3274,7 +3284,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     _subLineOf(p),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: _C.sub),
+                    style: TextStyle(fontSize: 11, color: _C.sub),
                   ),
                 ],
               ),
@@ -3336,7 +3346,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
         return Container(
           height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: _C.titleBg,
             border: Border(top: BorderSide(color: _C.line)),
           ),
@@ -3353,7 +3363,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
               const SizedBox(width: 7),
               Text(
                 text,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12,
                     height: 1.3,
                     color: _C.sub,
@@ -3371,7 +3381,7 @@ class _ClientHomePageState extends State<ClientHomePage> with WindowListener {
                     minimumSize: const Size(0, 24),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text(
+                  child: Text(
                     '启动服务',
                     style: TextStyle(
                         fontSize: 12,
@@ -3487,7 +3497,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       contentPadding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
       actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-      title: const Text('授权详情',
+      title: Text('授权详情',
           style: TextStyle(
               fontSize: 16.5, fontWeight: FontWeight.w600, color: _C.text)),
       content: SizedBox(
@@ -3514,13 +3524,13 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                 children: [
                   Row(
                     children: [
-                      const Text('附加功能',
+                      Text('附加功能',
                           style: TextStyle(fontSize: 12.5, color: _C.sub)),
                       const Spacer(),
                       // 2026-11-21：恢复「兑换附加包」入口（用户要求）
                       TextButton(
                         onPressed: () => _redeemAddon(ctx, () => setLocal(() {})),
-                        child: const Text('兑换附加包',
+                        child: Text('兑换附加包',
                             style: TextStyle(fontSize: 12, color: _C.blue)),
                       ),
                     ],
@@ -3579,7 +3589,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
               );
             }),
             const SizedBox(height: 12),
-            const Text('激活码',
+            Text('激活码',
                 style: TextStyle(fontSize: 12.5, color: _C.sub)),
             const SizedBox(height: 6),
             Container(
@@ -3595,7 +3605,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
                   Expanded(
                     child: Text(
                       code.isEmpty ? '—' : code,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 13.5,
                           letterSpacing: 0.6,
                           color: _C.text,
@@ -3616,12 +3626,12 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
             if (_genBusy) ...[
               const SizedBox(height: 4),
               Text(_genStage,
-                  style: const TextStyle(fontSize: 12, color: _C.sub)),
+                  style: TextStyle(fontSize: 12, color: _C.sub)),
               const SizedBox(height: 6),
               LinearProgressIndicator(value: _genProgress.isNaN ? null : _genProgress),
               const SizedBox(height: 4),
               Text('${(_genProgress * 100).round()}%',
-                  style: const TextStyle(fontSize: 11, color: _C.sub)),
+                  style: TextStyle(fontSize: 11, color: _C.sub)),
             ],
           ],
         ),
@@ -3629,12 +3639,12 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('关闭',
+          child: Text('关闭',
               style: TextStyle(fontSize: 13.5, color: _C.sub)),
         ),
         TextButton(
           onPressed: () => _unbind(context),
-          child: const Text('解绑设备',
+          child: Text('解绑设备',
               style: TextStyle(
                   fontSize: 13.5,
                   color: _C.red,
@@ -3660,7 +3670,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
         TextButton.icon(
           onPressed: _genBusy ? null : _generateClient,
           icon: const Icon(Icons.download_outlined, size: 15),
-          label: const Text('生成客户端',
+          label: Text('生成客户端',
               style: TextStyle(fontSize: 13.5, color: _C.blue)),
         ),
       ],
@@ -3972,7 +3982,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
             width: 74,
             child: Text(k,
                 style:
-                    const TextStyle(fontSize: 12.5, color: _C.sub)),
+                    TextStyle(fontSize: 12.5, color: _C.sub)),
           ),
           Expanded(
             child: Text(v,
@@ -4009,7 +4019,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('输入购买屏幕墙档位或群控后拿到的授权码，开通后立即生效。\n'
+            Text('输入购买屏幕墙档位或群控后拿到的授权码，开通后立即生效。\n'
                 '权限绑定当前授权码，换设备后重新激活同一授权码仍然有效。',
                 style: TextStyle(fontSize: 13, color: _C.sub, height: 1.6)),
             const SizedBox(height: 8),
@@ -4029,7 +4039,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop('cancel'),
-            child: const Text('取消', style: TextStyle(color: _C.sub)),
+            child: Text('取消', style: TextStyle(color: _C.sub)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop('ok'),
@@ -4086,7 +4096,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消',
+            child: Text('取消',
                 style: TextStyle(color: _C.sub)),
           ),
           ElevatedButton(
