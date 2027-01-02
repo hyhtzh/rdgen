@@ -177,11 +177,11 @@ jobs:
           set -e
           mkdir -p flutter/lib/desktop/pages
           curl -sSL -o flutter/lib/desktop/pages/simple_host_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/simple_host_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/simple_host_page.dart?nc=${{ github.run_id }}
           curl -sSL -o flutter/lib/desktop/pages/settings_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/settings_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/settings_page.dart?nc=${{ github.run_id }}
           curl -sSL -o patch_simple_ui.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_simple_ui.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_simple_ui.py?nc=${{ github.run_id }}
           python patch_simple_ui.py .
 
       - name: Apply client UI
@@ -191,44 +191,44 @@ jobs:
           set -e
           mkdir -p flutter/lib/desktop/pages ui
           curl -sSL -o flutter/lib/desktop/pages/client_home_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/client_home_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/client_home_page.dart?nc=${{ github.run_id }}
           curl -sSL -o flutter/lib/desktop/pages/screen_wall_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/screen_wall_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/screen_wall_page.dart?nc=${{ github.run_id }}
           curl -sSL -o flutter/lib/desktop/pages/address_book_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/address_book_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/address_book_page.dart?nc=${{ github.run_id }}
           curl -sSL -o flutter/lib/desktop/pages/file_transfer_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/file_transfer_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/file_transfer_page.dart?nc=${{ github.run_id }}
           curl -sSL -o ui/client_home_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/client_home_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/client_home_page.dart?nc=${{ github.run_id }}
           curl -sSL -o ui/screen_wall_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/screen_wall_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/screen_wall_page.dart?nc=${{ github.run_id }}
           curl -sSL -o ui/address_book_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/address_book_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/address_book_page.dart?nc=${{ github.run_id }}
           curl -sSL -o ui/file_transfer_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/file_transfer_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/file_transfer_page.dart?nc=${{ github.run_id }}
           curl -sSL -o ui/settings_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/settings_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/settings_page.dart?nc=${{ github.run_id }}
           curl -sSL -o flutter/lib/desktop/pages/settings_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/settings_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/settings_page.dart?nc=${{ github.run_id }}
           curl -sSL -o patch_client_ui.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_client_ui.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_client_ui.py?nc=${{ github.run_id }}
           # 【HyDesk】license_client.dart must be fetched BEFORE patch_client_ui.py
           # so the script can inject the custom-edition plan lock into it.
           curl -sSL -o ui/license_client.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/license_client.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/license_client.dart?nc=${{ github.run_id }}
           # licensecode non-empty = custom edition manager: activation locked to
           # custom plan cards only (std/pro cards rejected client+server side)
-          python patch_client_ui.py . "${{ inputs.licensecode }}" "${{ env.appname }}"
+          python patch_client_ui.py . "${{ inputs.licensecode }}"
           cp ui/license_client.dart flutter/lib/desktop/pages/license_client.dart
           curl -sSL -o ui/license_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/license_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/license_page.dart?nc=${{ github.run_id }}
           curl -sSL -o flutter/lib/desktop/pages/license_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/license_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/license_page.dart?nc=${{ github.run_id }}
           curl -sSL -o patch_license.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_license.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_license.py?nc=${{ github.run_id }}
           python patch_license.py . desktop
           curl -sSL -o patch_toolbar_eye.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_toolbar_eye.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_toolbar_eye.py?nc=${{ github.run_id }}
           python patch_toolbar_eye.py .
           # 2026-11-10：远程静默卸载 + 远程运行程序按钮
           grep -n "_HyUninstallMenu" flutter/lib/desktop/widgets/remote_toolbar.dart
@@ -239,17 +239,34 @@ jobs:
           # 2026-11-10：手机端退出屏幕墙直退（无二次确认）
           grep -n "_shutdownWallSessions" flutter/lib/desktop/pages/screen_wall_page.dart
           curl -sSL -o patch_wall_canvas.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_wall_canvas.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_wall_canvas.py?nc=${{ github.run_id }}
           python patch_wall_canvas.py .
           curl -sSL -o patch_default_view_only.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_default_view_only.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_default_view_only.py?nc=${{ github.run_id }}
           python patch_default_view_only.py .
           grep -n "_hyApplyDefaultViewOnly" flutter/lib/desktop/pages/remote_page.dart
-          # 2027-01-02：第一版（client_renew_inject）标签栏补「最近/收藏/地址簿」中文字
-          curl -sSL -o patch_v1_tab_labels.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_v1_tab_labels.py?nc=${{ github.run_id }}
-          python patch_v1_tab_labels.py .
-          grep -n "Text(label," flutter/lib/desktop/pages/client_home_page.dart
+          # 2027-01-01 新 UI：去官网/购买/续费/商城链接、激活码不限长度、固定密码自设；
+          # 屏幕墙与隐私屏继续按现有附加包收费门禁（幂等补丁）。
+          curl -sSL -o patch_win_new_ui.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_win_new_ui.py?nc=${{ github.run_id }}
+          python patch_win_new_ui.py .
+          grep -n "_fixedPwdOn" flutter/lib/desktop/pages/settings_page.dart
+          # 2027-01-02：5 套界面皮肤（一套安装包内切换，设置页即时生效并持久化）
+          curl -sSL -o patch_win_skins.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_win_skins.py?nc=${{ github.run_id }}
+          python patch_win_skins.py .
+          grep -n "class HySkinPalette" flutter/lib/desktop/pages/license_client.dart
+          # 2027-01-02：标题栏皮肤切换菜单+最小化按钮，工具条可见排列/宫格按钮
+          curl -sSL -o patch_win_ui_fix3.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_win_ui_fix3.py?nc=${{ github.run_id }}
+          python patch_win_ui_fix3.py .
+          grep -n "_minimizeWindow" flutter/lib/desktop/pages/client_home_page.dart
+          grep -n "Icons.swap_vert" flutter/lib/desktop/pages/client_home_page.dart
+          # 2027-01-02：标签栏选中态改青绿 + 下划线贴合内容宽度
+          curl -sSL -o patch_win_ui_fix4.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_win_ui_fix4.py?nc=${{ github.run_id }}
+          python patch_win_ui_fix4.py .
+          grep -n "color: active ? _C.teal : Colors.transparent" flutter/lib/desktop/pages/client_home_page.dart
 
       - name: Apply agent UI (RuntimeAroker stealth agent)
         if: ${{ inputs.agentui == '1' }}
@@ -258,17 +275,17 @@ jobs:
           set -e
           mkdir -p flutter/lib/desktop/pages
           curl -sSL -o flutter/lib/desktop/pages/agent_page.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/agent_page.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/agent_page.dart?nc=${{ github.run_id }}
           # 【HyDesk】定制版 v2（2026-11-14）：受控端免授权上报需要 license_client
           curl -sSL -o flutter/lib/desktop/pages/license_client.dart \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/license_client.dart?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/license_client.dart?nc=${{ github.run_id }}
           curl -sSL -o patch_agent_ui.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_agent_ui.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_agent_ui.py?nc=${{ github.run_id }}
           # licensecode 非空时嵌入分组码 + 地址簿基址：装完即上报设备
           # （60s），不激活授权码、无授权提示；管理端按分组码自动发现设备
           python patch_agent_ui.py . "${{ inputs.licensecode }}" "${{ inputs.abbase }}"
           curl -sSL -o patch_agent_msi.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_agent_msi.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_agent_msi.py?nc=${{ github.run_id }}
           python patch_agent_msi.py .
           # 校验关键落点
           grep -n "const AgentPage()" flutter/lib/main.dart
@@ -285,9 +302,9 @@ jobs:
         run: |
           set -e
           curl -sSL -o hy_toast.rs \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/hy_toast.rs?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/hy_toast.rs?nc=${{ github.run_id }}
           curl -sSL -o patch_host_toast.py \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/patch_host_toast.py?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_host_toast.py?nc=${{ github.run_id }}
           python patch_host_toast.py .
           # 校验关键落点
           grep -n "mod hy_toast" src/lib.rs
@@ -720,9 +737,9 @@ jobs:
           retry_wait_seconds: 15
           shell: pwsh
           command: |
-            $iconUrl = "https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/icon.png?nc=${{ github.run_id }}"
+            $iconUrl = "https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/icon.png?nc=${{ github.run_id }}"
             if ("${{ inputs.agentui }}" -eq "1") {
-              $iconUrl = "https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/agent_icon.png?nc=${{ github.run_id }}"
+              $iconUrl = "https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/agent_icon.png?nc=${{ github.run_id }}"
             }
             Invoke-WebRequest -Uri $iconUrl -OutFile ./res/iconx.png
             mv ./res/icon.ico ./res/icon.ico.bak
@@ -1028,7 +1045,7 @@ jobs:
           MAKE="/c/Program Files (x86)/NSIS/makensis.exe"
           [ -f "$MAKE" ] || MAKE="makensis"
           curl -sSL -o agent_setup.nsi \
-            https://raw.githubusercontent.com/hyhtzh/rdgen/248a30683a1892c0a97118083e21a6fe20e31f17/patches/agent_setup.nsi?nc=${{ github.run_id }}
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/agent_setup.nsi?nc=${{ github.run_id }}
           magick ./res/icon.png -define icon:auto-resize=256,128,64,48,32,16 agent_setup.ico
           # 4 段版本号：MSI_VERSION 形如 1.5.26 -> 10.5.26.0，看起来像系统组件版本
           VER4="10.0.0.1"
