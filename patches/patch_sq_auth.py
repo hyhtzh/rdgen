@@ -20,13 +20,7 @@ SQ_GROUP_KEYS = json.loads(r'''{
   "zone_xa": "17365090174a9e078a624deb63369db1db9b004462a20196332baee8381f48e1"
 }''')
 
-SQ_CONST_BLOCK = r'''/// 授权中心（sq.hydesk.cn v2 API）：支持在线支付与三版本授权码。
-const kLicenseBase = 'https://sq.hydesk.cn/api/v2';
-
-/// 在线购买 / 续费入口（授权中心自带微信 / 支付宝在线支付）
-const kPurchaseUrl = 'https://sq.hydesk.cn/';
-
-/// 授权中心产品组 API Key：激活时逐组尝试，按返回组名决定配置下发。
+SQ_CONST_BLOCK = r'''/// 授权中心产品组 API Key：激活时逐组尝试，按返回组名决定配置下发。
 const kSqGroupKeys = <String, String>{
 %%SQ_KEYS%%
 };
@@ -144,7 +138,9 @@ Map<String, dynamic> sqConfigFor(String groupCode, String code) {
 '''
 
 OLD_CONST_BASE = "/// 授权服务地址（nginx 反代到本机授权服务）\nconst kLicenseBase = 'https://hd.fcpx0.cn/license';"
+NEW_CONST_BASE = "/// 授权中心（sq.hydesk.cn v2 API）：支持在线支付与三版本授权码。\nconst kLicenseBase = 'https://sq.hydesk.cn/api/v2';"
 OLD_CONST_PURCHASE = "const kPurchaseUrl = 'https://1t.8kub.cn';"
+NEW_CONST_PURCHASE = "/// 在线购买 / 续费入口（授权中心自带微信 / 支付宝在线支付）\nconst kPurchaseUrl = 'https://sq.hydesk.cn/';"
 
 SQ_POST = r'''  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
     final mid = (body['machine_id'] ?? '').toString();
@@ -278,11 +274,10 @@ def patch_license_client(root):
     if 'const kSqGroupKeys' not in s:
         dart_keys = '\n'.join("  '%s': '%s'," % (k, v) for k, v in SQ_GROUP_KEYS.items())
         block = SQ_CONST_BLOCK.replace('%%SQ_KEYS%%', dart_keys)
-        s, n = replace_once(s, OLD_CONST_BASE, block + '\n' + OLD_CONST_BASE,
+        s, n = replace_once(s, OLD_CONST_BASE, block + '\n' + NEW_CONST_BASE,
                             'const base')
         total += n
-        s, n = replace_once(s, OLD_CONST_PURCHASE,
-                            "const kPurchaseUrl = 'https://sq.hydesk.cn/';",
+        s, n = replace_once(s, OLD_CONST_PURCHASE, NEW_CONST_PURCHASE,
                             'purchase url')
         total += n
     if '_kSqApiKey' not in s:
@@ -392,18 +387,22 @@ def patch_mobile_detail(root):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
-    if os.path.isfile(os.path.join(root, 'license_client.dart')) is False:
-        cand = os.path.join(root, 'flutter', 'lib', 'desktop', 'pages')
-        if os.path.isfile(os.path.join(cand, 'license_client.dart')):
-            root = cand
-        else:
-            cand = os.path.join(root, 'lib', 'desktop', 'pages')
-            if os.path.isfile(os.path.join(cand, 'license_client.dart')):
-                root = cand
-    print(patch_license_client(root))
-    print(patch_license_page(root))
-    print(patch_client_home(root))
-    print(patch_mobile_detail(root))
+    # 兼容 Windows/Mac/Android/iOS 各端构建目录：对所有同名副本统一打补丁
+    dirs = [root]
+    for sub in ('ui', 'flutter/lib/desktop/pages', 'flutter/lib/mobile/pages',
+                'lib/desktop/pages', 'lib/mobile/pages'):
+        p = os.path.join(root, sub)
+        if os.path.isdir(p):
+            dirs.append(p)
+    seen = set()
+    for d in dirs:
+        d = os.path.abspath(d)
+        if d in seen:
+            continue
+        seen.add(d)
+        if os.path.isfile(os.path.join(d, 'license_client.dart')):
+            print(d, patch_license_client(d), patch_license_page(d),
+                  patch_client_home(d), patch_mobile_detail(d))
     print('SQ_AUTH_PATCH_OK')
 
 
