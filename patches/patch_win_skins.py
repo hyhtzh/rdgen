@@ -262,14 +262,14 @@ def strip_const(src, prefixes):
                         en = src.find('*/', k + 2)
                         k = n if en < 0 else en + 2
                         continue
-                if c == '(':
+                if c in '([{':
                     depth += 1
-                elif c == ')':
+                elif c in ')]}':
                     depth -= 1
-                    if depth == 0:
+                    if depth == 0 and c == ')':
                         end = k + 1
                         break
-                elif depth == 0 and c in ',;]}':
+                elif depth == 0 and c in ',;':
                     end = k
                     break
                 k += 1
@@ -423,6 +423,16 @@ def patch(path, kind):
         apply('      backgroundColor: const Color(0xFFF5F7FB),',
               '      backgroundColor: _LC.appBg,',
               'license.scaffoldbg')
+
+        apply('  Widget kv(String k, String v, {Color color = _LC.text, bool bold = false}) {',
+              '  Widget kv(String k, String v, {Color? color, bool bold = false}) {',
+              'license.kv-default')
+
+        apply('                    color: color,\n'
+              '                    fontWeight: bold ? FontWeight.w600 : FontWeight.w400)),',
+              '                    color: color ?? _LC.text,\n'
+              '                    fontWeight: bold ? FontWeight.w600 : FontWeight.w400)),',
+              'license.kv-use')
 
         apply(
             """  void initState() {
