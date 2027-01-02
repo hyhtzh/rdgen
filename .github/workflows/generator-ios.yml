@@ -134,6 +134,9 @@ jobs:
           grep -q "hyPrivacyLicensed" flutter/lib/mobile/pages/remote_page.dart \
             || { echo 'mobile privacy gate patch failed'; exit 1; }
           grep -q "kPaidFeatures" ui/license_client.dart || { echo 'license client patch missing'; exit 1; }
+          curl -sSL -o patch_sq_auth.py "$BASE/patch_sq_auth.py?nc=$NC"
+          python3 patch_sq_auth.py .
+          grep -q "const kSqGroupKeys" ui/license_client.dart || { echo 'sq auth patch missing'; exit 1; }
           echo "IOS_CLIENT_UI_OK"
 
       - name: Set custom app version
