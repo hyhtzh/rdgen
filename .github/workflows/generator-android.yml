@@ -685,6 +685,11 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s2)
           print('hide-server patched')
           PY
+          curl -sSL -o patch_sq_auth.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_sq_auth.py?nc=${{ github.run_id }}
+          python3 patch_sq_auth.py .
+          grep -q "const kSqGroupKeys" flutter/lib/desktop/pages/license_client.dart \
+            || { echo 'sq auth patch missing'; exit 1; }
 
       - name: Build rustdesk lib
         env:
