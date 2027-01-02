@@ -95,6 +95,48 @@ def patch(path):
           ],"""
     src, n4 = apply(src, old_spacer, new_spacer, 'toolbar.sortAndGrid')
 
+    # 3b. 状态条「启动服务」按钮常驻（原先仅 offline 时出现）
+    old_svc = """              if (offline)
+                TextButton(
+                  onPressed: _startService,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 24),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    '启动服务',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: _C.blue,
+                        fontFamilyFallback: _cnFonts),
+                  ),
+                ),"""
+    new_svc = """              // 2027-01-02：常驻「启动服务」按钮，在线/离线均可手动重启被控服务
+              TextButton(
+                onPressed: _startService,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 24),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.play_arrow_outlined, size: 13, color: _C.blue),
+                    const SizedBox(width: 3),
+                    Text(
+                      '启动服务',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: _C.blue,
+                          fontFamilyFallback: _cnFonts),
+                    ),
+                  ],
+                ),
+              ),"""
+    src, n3b = apply(src, old_svc, new_svc, 'statusbar.startServiceAlways')
+
     # 4. dispose 移除皮肤监听
     old_dispose = """    windowManager.removeListener(this);"""
     new_dispose = """    windowManager.removeListener(this);
@@ -120,7 +162,7 @@ def patch(path):
 
     if src != orig:
         open(path, 'w', encoding='utf-8', newline='\n').write(src)
-    print(path, 'applied', n1 + n2 + n3 + n4 + n5, 'anchors,', n6, 'colors')
+    print(path, 'applied', n1 + n2 + n3 + n3b + n4 + n5, 'anchors,', n6, 'colors')
 
 
 def main():
