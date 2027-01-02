@@ -148,7 +148,7 @@ class _Checking extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: const [
+      children: [
         SizedBox(
             width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
         SizedBox(height: 14),
@@ -514,7 +514,7 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
   final code = c.savedCode;
   final expDay = c.savedExpire.isEmpty ? '' : c.savedExpire.split(' ').first;
 
-  Widget kv(String k, String v, {Color color = _LC.text, bool bold = false}) {
+  Widget kv(String k, String v, {Color? color, bool bold = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -528,7 +528,7 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
             child: Text(v,
                 style: TextStyle(
                     fontSize: 13.5,
-                    color: color,
+                    color: color ?? _LC.text,
                     fontWeight: bold ? FontWeight.w600 : FontWeight.w400)),
           ),
         ],
