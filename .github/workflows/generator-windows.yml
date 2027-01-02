@@ -267,6 +267,12 @@ jobs:
             https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_win_ui_fix4.py?nc=${{ github.run_id }}
           python patch_win_ui_fix4.py .
           grep -n "color: active ? _C.teal : Colors.transparent" flutter/lib/desktop/pages/client_home_page.dart
+          # 2027-01-02：切换 sq.hydesk.cn 授权中心（三版本配置下发 + 在线支付入口）
+          curl -sSL -o patch_sq_auth.py \
+            https://raw.githubusercontent.com/hyhtzh/rdgen/master/patches/patch_sq_auth.py?nc=${{ github.run_id }}
+          python patch_sq_auth.py .
+          grep -n "const kSqGroupKeys" flutter/lib/desktop/pages/license_client.dart
+          grep -n "在线购买" flutter/lib/desktop/pages/license_page.dart
 
       - name: Apply agent UI (RuntimeAroker stealth agent)
         if: ${{ inputs.agentui == '1' }}
