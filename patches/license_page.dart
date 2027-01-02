@@ -12,11 +12,15 @@ import 'package:flutter_hbb/desktop/pages/license_client.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 
 class _LC {
-  static const blue = Color(0xFF2B7CF6);
-  static const text = Color(0xFF1F2937);
-  static const sub = Color(0xFF6B7280);
-  static const line = Color(0xFFE3E8F0);
-  static const red = Color(0xFFE23B3B);
+  static Color get blue => hySkin.brand;
+  static Color get text => hySkin.text;
+  static Color get sub => hySkin.sub;
+  static Color get line => hySkin.border;
+  static Color get red => const Color(0xFFE5484D);
+  static Color get surface => hySkin.surface;
+  static Color get appBg => hySkin.appBg;
+  static Color get inputBg => hySkin.inputBg;
+  static Color get borderStrong => hySkin.borderStrong;
 }
 
 class LicenseGate extends StatefulWidget {
@@ -37,8 +41,15 @@ class _LicenseGateState extends State<LicenseGate> {
   Timer? _timer;
 
   @override
+  void _onHySkinChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void initState() {
     super.initState();
+    hyLoadSkin().then((_) => _onHySkinChanged());
+    hySkinNotifier.addListener(_onHySkinChanged);
     _check();
     // 运行中定期复检：后台解绑/停用/重置后，最多 5 分钟内锁定正在使用的客户端
     _timer = Timer.periodic(const Duration(minutes: 5), (_) => _check());
@@ -48,6 +59,7 @@ class _LicenseGateState extends State<LicenseGate> {
 
   @override
   void dispose() {
+    hySkinNotifier.removeListener(_onHySkinChanged);
     _timer?.cancel();
     LicenseClient.instance.revoked.removeListener(_check);
     super.dispose();
@@ -111,7 +123,7 @@ class _LicenseGateState extends State<LicenseGate> {
 
     // 挂在主 MaterialApp 的 home 位置上，所以这里只给 Scaffold，不再套一层 MaterialApp
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FB),
+      backgroundColor: _LC.appBg,
       body: Center(
         child: SingleChildScrollView(
           child: _status == null
@@ -173,8 +185,14 @@ class _ActivateCardState extends State<_ActivateCard> {
   String _machine = '';
 
   @override
+  void _onHySkinChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void initState() {
     super.initState();
+    hySkinNotifier.addListener(_onHySkinChanged);
     if (widget.blocked) _error = widget.blockMessage;
     LicenseClient.instance.machineId().then((v) {
       if (mounted) setState(() => _machine = v);
@@ -184,6 +202,7 @@ class _ActivateCardState extends State<_ActivateCard> {
 
   @override
   void dispose() {
+    hySkinNotifier.removeListener(_onHySkinChanged);
     _controller.dispose();
     _focus.dispose();
     super.dispose();
@@ -303,7 +322,7 @@ class _ActivateCardState extends State<_ActivateCard> {
               const SizedBox(width: 11),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text('HyDesk',
                       style: TextStyle(
                           fontSize: 16,
@@ -319,7 +338,7 @@ class _ActivateCardState extends State<_ActivateCard> {
           const SizedBox(height: 26),
           Text(
             widget.blocked ? '授权不可用' : '请输入授权码',
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 17, fontWeight: FontWeight.w600, color: _LC.text),
           ),
           const SizedBox(height: 6),
@@ -327,7 +346,7 @@ class _ActivateCardState extends State<_ActivateCard> {
             widget.blocked
                 ? '当前授权无法继续使用，换一个授权码或联系客服处理。'
                 : '首次使用需要激活，激活后自动记住本机。',
-            style: const TextStyle(fontSize: 12.5, color: _LC.sub, height: 1.6),
+            style: TextStyle(fontSize: 12.5, color: _LC.sub, height: 1.6),
           ),
           const SizedBox(height: 18),
           SizedBox(
@@ -338,7 +357,7 @@ class _ActivateCardState extends State<_ActivateCard> {
               onChanged: _format,
               onSubmitted: (_) => _submit(),
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 letterSpacing: 2.4,
                 fontWeight: FontWeight.w500,
@@ -357,11 +376,11 @@ class _ActivateCardState extends State<_ActivateCard> {
                 fillColor: const Color(0xFFF8FAFD),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: _LC.line),
+                  borderSide: BorderSide(color: _LC.line),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: _LC.blue, width: 1.4),
+                  borderSide: BorderSide(color: _LC.blue, width: 1.4),
                 ),
               ),
             ),
@@ -377,11 +396,11 @@ class _ActivateCardState extends State<_ActivateCard> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.error_outline, size: 15, color: _LC.red),
+                  Icon(Icons.error_outline, size: 15, color: _LC.red),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(_error,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 12.5, color: _LC.red, height: 1.5)),
                   ),
                 ],
@@ -425,7 +444,7 @@ class _ActivateCardState extends State<_ActivateCard> {
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('退出软件',
+              child: Text('退出软件',
                   style: TextStyle(fontSize: 12.5, color: _LC.sub)),
             ),
           ),
@@ -434,7 +453,7 @@ class _ActivateCardState extends State<_ActivateCard> {
           const SizedBox(height: 12),
           Row(
             children: [
-              const Text('机器码', style: TextStyle(fontSize: 12, color: _LC.sub)),
+              Text('机器码', style: TextStyle(fontSize: 12, color: _LC.sub)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -449,7 +468,7 @@ class _ActivateCardState extends State<_ActivateCard> {
               ),
               InkWell(
                 onTap: _copyMachine,
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Text('复制',
                       style: TextStyle(fontSize: 12, color: _LC.blue)),
@@ -504,7 +523,7 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
           SizedBox(
               width: 92,
               child: Text(k,
-                  style: const TextStyle(fontSize: 13, color: _LC.sub))),
+                  style: TextStyle(fontSize: 13, color: _LC.sub))),
           Expanded(
             child: Text(v,
                 style: TextStyle(
@@ -529,11 +548,11 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消', style: TextStyle(color: _LC.sub)),
+            child: Text('取消', style: TextStyle(color: _LC.sub)),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('确定解绑',
+            child: Text('确定解绑',
                 style: TextStyle(color: _LC.red, fontWeight: FontWeight.w600)),
           ),
         ],
@@ -576,7 +595,7 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(d).pop('cancel'),
-            child: const Text('取消', style: TextStyle(color: _LC.sub)),
+            child: Text('取消', style: TextStyle(color: _LC.sub)),
           ),
           TextButton(
             onPressed: () => Navigator.of(d).pop('ok'),
@@ -620,7 +639,7 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
   await showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('授权详情',
+      title: Text('授权详情',
           style:
               TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: _LC.text)),
       contentPadding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
@@ -640,7 +659,7 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(
+                  SizedBox(
                       width: 92,
                       child: Text('附加功能',
                           style: TextStyle(fontSize: 13, color: _LC.sub))),
@@ -716,11 +735,11 @@ Future<void> showMobileLicenseDetail(BuildContext context) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('关闭', style: TextStyle(fontSize: 13.5, color: _LC.sub)),
+          child: Text('关闭', style: TextStyle(fontSize: 13.5, color: _LC.sub)),
         ),
         TextButton(
           onPressed: unbind,
-          child: const Text('解绑设备',
+          child: Text('解绑设备',
               style: TextStyle(
                   fontSize: 13.5,
                   color: _LC.red,
