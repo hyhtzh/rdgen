@@ -22,11 +22,12 @@ import 'package:flutter_hbb/desktop/pages/license_client.dart';
 
 /// 配色，与首页保持一致
 class _SC {
-  static const blue = Color(0xFF2B7CF6);
-  static const text = Color(0xFF333333);
-  static const sub = Color(0xFF7A7A7A);
-  static const line = Color(0xFFE7E7E7);
-  static const titleBg = Color(0xFFF7F7F7);
+  static Color get blue => hySkin.brand;
+  static Color get text => hySkin.text;
+  static Color get sub => hySkin.sub;
+  static Color get line => hySkin.border;
+  static Color get titleBg => hySkin.subtle;
+  static Color get surface => hySkin.surface;
 }
 
 class SettingsRoute extends StatefulWidget {
@@ -65,6 +66,8 @@ class _SettingsRouteState extends State<SettingsRoute> {
   @override
   void initState() {
     super.initState();
+    hyLoadSkin().then((_) => _onHySkinChanged());
+    hySkinNotifier.addListener(_onHySkinChanged);
     try {
       _theme = MyTheme.getThemeModePreference();
     } catch (_) {}
@@ -134,6 +137,16 @@ class _SettingsRouteState extends State<SettingsRoute> {
       await bind.mainSetUserDefaultOption(
           key: _kUdpPunch, value: on ? 'Y' : 'N');
     } catch (_) {}
+  }
+
+  void _onHySkinChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    hySkinNotifier.removeListener(_onHySkinChanged);
+    super.dispose();
   }
 
   @override
@@ -235,7 +248,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
       children: [
         Text(_tabLabels[_tab],
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 17, fontWeight: FontWeight.w600, color: _SC.text)),
         const SizedBox(height: 14),
         ..._content(),
@@ -262,6 +275,8 @@ class _SettingsRouteState extends State<SettingsRoute> {
         _row('语言', _langPicker()),
         const SizedBox(height: 4),
         _row('主题', _themePicker()),
+        const SizedBox(height: 4),
+        _row('界面皮肤', _skinPicker()),
       ]),
       _card('网络', [
         _row(
@@ -283,14 +298,14 @@ class _SettingsRouteState extends State<SettingsRoute> {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           '开启后两端会尝试 UDP 直连打洞，内网/同城环境下画质与延迟明显更好；'
           '打洞失败时会自动回落到中继，不会连不上。建议保持开启。',
           style: TextStyle(fontSize: 12.5, height: 1.65, color: _SC.sub),
         ),
       ]),
       _card('说明', [
-        const Text(
+        Text(
           '语言切换后窗口会重载；主题只影响系统窗口配色，界面本身是固定浅色。',
           style: TextStyle(fontSize: 12.5, height: 1.65, color: _SC.sub),
         ),
@@ -320,14 +335,14 @@ class _SettingsRouteState extends State<SettingsRoute> {
           _primaryBtn('保存固定密码', _saveFixedPwd),
         ],
         const SizedBox(height: 10),
-        const Text(
+        Text(
           '开启后可自行设置密码；设置后，对方连接本机时必须输入这个密码。'
           '留空保存即清除。',
           style: TextStyle(fontSize: 12.5, height: 1.65, color: _SC.sub),
         ),
       ]),
       _card('提示', [
-        const Text(
+        Text(
           '验证码（一次性密码）每次连接后会自动更换，适合临时授权；'
           '固定密码长期有效，适合自己常用的设备。两者同时存在时，任一通过即可连接。',
           style: TextStyle(fontSize: 12.5, height: 1.65, color: _SC.sub),
@@ -351,7 +366,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           '画质越高画面越清晰，占用的带宽也越多。网络不好时选「平衡」或「低」会更流畅。',
           style: TextStyle(fontSize: 12.5, height: 1.65, color: _SC.sub),
         ),
@@ -367,15 +382,15 @@ class _SettingsRouteState extends State<SettingsRoute> {
     return [
       _card('关于', [
         _row('产品名称',
-            Text(appName, style: const TextStyle(fontSize: 13, color: _SC.sub))),
+            Text(appName, style: TextStyle(fontSize: 13, color: _SC.sub))),
         _row('版本',
             Text(_version.isEmpty ? '-' : _version,
-                style: const TextStyle(fontSize: 13, color: _SC.sub))),
+                style: TextStyle(fontSize: 13, color: _SC.sub))),
         _row('本机识别码',
             Text(id.isEmpty ? '-' : id,
-                style: const TextStyle(fontSize: 13, color: _SC.sub))),
+                style: TextStyle(fontSize: 13, color: _SC.sub))),
       ]),
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(top: 4),
         child: Text(
           '本软件仅用于本人拥有所有权或已获得设备所有者明确许可的设备。',
@@ -385,6 +400,27 @@ class _SettingsRouteState extends State<SettingsRoute> {
     ];
   }
 
+  Widget _skinPicker() {
+    final idx = hySkinNotifier.value;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (var i = 0; i < hySkins.length; i++)
+          ChoiceChip(
+            label: Text(hySkins[i].name,
+                style: TextStyle(
+                    fontSize: 11.5,
+                    color: i == idx ? Colors.white : _SC.text)),
+            selected: i == idx,
+            selectedColor: _SC.blue,
+            backgroundColor: _SC.surface,
+            onSelected: (_) => hySetSkin(i),
+          ),
+      ],
+    );
+  }
+
   // ---------------- 组件 ----------------
 
   Widget _card(String title, List<Widget> children) {
@@ -392,7 +428,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _SC.surface,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: _SC.line),
       ),
@@ -400,7 +436,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                   color: _SC.text)),
@@ -419,7 +455,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
           SizedBox(
             width: 92,
             child: Text(label,
-                style: const TextStyle(fontSize: 13, color: _SC.text)),
+                style: TextStyle(fontSize: 13, color: _SC.text)),
           ),
           Expanded(
             child: Align(alignment: Alignment.centerLeft, child: trailing),
@@ -487,7 +523,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
           value: value,
           isExpanded: true,
           isDense: true,
-          style: const TextStyle(fontSize: 13, color: _SC.text),
+          style: TextStyle(fontSize: 13, color: _SC.text),
           items: [
             for (final e in entries)
               DropdownMenuItem<String>(
@@ -591,7 +627,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
       },
       child: Container(
         height: 40,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: _SC.titleBg,
           border: Border(bottom: BorderSide(color: _SC.line)),
         ),
@@ -609,7 +645,7 @@ class _SettingsRouteState extends State<SettingsRoute> {
               ),
             ),
             const SizedBox(width: 6),
-            const Text('设置',
+            Text('设置',
                 style: TextStyle(fontSize: 13.5, color: _SC.text)),
             const Spacer(),
             _winBtn(Icons.remove, () async {
